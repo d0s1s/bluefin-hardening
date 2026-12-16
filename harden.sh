@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for Bluefin & Dakota
 # License: MIT
 
-VERSION="0.1.0"
+VERSION="0.2.0"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -16,6 +16,10 @@ NM_FILE="/etc/NetworkManager/conf.d/99-bluefin-privacy.conf"
 RESOLVED_FILE="/etc/systemd/resolved.conf.d/99-bluefin-privacy.conf"
 MODPROBE_FILE="/etc/modprobe.d/99-bluefin-hardening.conf"
 SSHD_FILE="/etc/ssh/sshd_config.d/99-bluefin-hardening.conf"
+COREDUMP_FILE="/etc/systemd/coredump.conf.d/99-bluefin-hardening.conf"
+DCONF_PROFILE="/etc/dconf/profile/user"
+DCONF_DB_FILE="/etc/dconf/db/local.d/99-bluefin-privacy"
+FW_BACKUP_FILE="/etc/bluefin-hardening-fw.state"
 
 usage() {
     cat <<EOM
@@ -27,9 +31,10 @@ Usage:
 Options:
   --profile <balanced|strict>   Set hardening profile (default: balanced)
   --dry-run                     Preview changes without writing files
-  --skip <list>                 Comma-separated modules to skip (sysctl,network,modprobe,ssh)
+  --skip <list>                 Comma-separated modules to skip
+                                (sysctl,network,modprobe,ssh,coredump,gnome,firewall)
   --blacklist-mei               Also blacklist Intel MEI modules (mei_me, mei_wdt)
-  --status                      Show active hardening status and audit Flatpak permissions
+  --status                      Show active hardening status, firewall & Flatpak audit
   --reset                       Remove all drop-in files created by this tool and reload defaults
   -h, --help                    Show this help message
 EOM
@@ -99,7 +104,7 @@ EOM
 
     local content
     content=$(cat <<EOM
-# Managed by bluefin-hardening (profile: ${PROFILE})
+# Managed by bluefin-hardening v${VERSION} (profile: ${PROFILE})
 # Safe to inspect or remove via: sudo ./harden.sh --reset
 
 # --- Kernel Information Leak Protection ---
@@ -274,9 +279,113 @@ EOM
     fi
 }
 
+apply_coredump() {
+    if is_skipped "coredump"; then
+        log_info "Skipping coredump module."
+        return 0
+    fi
+
+    local content
+    content=$(cat <<'EOM'
+# Managed by bluefin-hardening
+# Prevent sensitive process memory from being written to disk on crash
+[Coredump]
+Storage=none
+ProcessSizeMax=0
+EOM
+)
+
+    write_dropin "${COREDUMP_FILE}" "${content}"
+}
+
+apply_gnome() {
+    if is_skipped "gnome"; then
+        log_info "Skipping gnome privacy module."
+        return 0
+    fi
+
+    if ! command -v dconf >/dev/null 2>&1; then
+        log_info "dconf not found; skipping GNOME privacy module."
+        return 0
+    fi
+
+    if [[ ! -f "${DCONF_PROFILE}" ]]; then
+        local profile_content
+        profile_content=$(cat <<'EOM'
+user-db:user
+system-db:local
+EOM
+)
+        write_dropin "${DCONF_PROFILE}" "${profile_content}"
+    fi
+
+    local db_content
+    db_content=$(cat <<'EOM'
+# Managed by bluefin-hardening
+# Disable automatic problem reporting, connectivity checks, and location services
+[org/gnome/desktop/privacy]
+report-technical-problems=false
+send-software-usage-stats=false
+remove-old-temp-files=true
+remove-old-trash-files=true
+old-files-age=uint32 14
+
+[org/gnome/system/location]
+enabled=false
+EOM
+)
+
+    write_dropin "${DCONF_DB_FILE}" "${db_content}"
+
+    if [[ "${DRY_RUN}" == false ]]; then
+        dconf update 2>/dev/null || true
+        log_ok "Updated dconf database"
+    fi
+}
+
+apply_firewall() {
+    if is_skipped "firewall"; then
+        log_info "Skipping firewall module."
+        return 0
+    fi
+
+    if ! command -v firewall-cmd >/dev/null 2>&1; then
+        log_info "firewall-cmd not found; skipping firewall module."
+        return 0
+    fi
+
+    local target_zone="public"
+    if [[ "${PROFILE}" == "strict" ]]; then
+        target_zone="drop"
+    fi
+
+    if [[ "${DRY_RUN}" == true ]]; then
+        log_dry "Would enable firewalld, set default zone to '${target_zone}' (leaving libvirt zone intact), and close unnecessary default services."
+        return 0
+    fi
+
+    systemctl enable --now firewalld.service >/dev/null 2>&1 || true
+
+    if [[ ! -f "${FW_BACKUP_FILE}" ]]; then
+        firewall-cmd --get-default-zone > "${FW_BACKUP_FILE}" 2>/dev/null || echo "lax" > "${FW_BACKUP_FILE}"
+        chmod 0644 "${FW_BACKUP_FILE}"
+    fi
+
+    firewall-cmd --set-default-zone="${target_zone}" >/dev/null 2>&1 || true
+    for svc in cockpit dhcpv6-client; do
+        firewall-cmd --permanent --zone="${target_zone}" --remove-service="${svc}" >/dev/null 2>&1 || true
+    done
+    if [[ "${PROFILE}" == "strict" ]]; then
+        firewall-cmd --permanent --zone="${target_zone}" --remove-service=mdns >/dev/null 2>&1 || true
+        firewall-cmd --permanent --zone="${target_zone}" --remove-service=ssh >/dev/null 2>&1 || true
+    fi
+    firewall-cmd --reload >/dev/null 2>&1 || true
+    log_ok "Configured firewalld (default zone: ${target_zone}; libvirt zone preserved)"
+}
+
 reset_all() {
     log_info "Removing bluefin-hardening drop-in files..."
-    local files=("${SYSCTL_FILE}" "${NM_FILE}" "${RESOLVED_FILE}" "${MODPROBE_FILE}" "${SSHD_FILE}")
+    local files=("${SYSCTL_FILE}" "${NM_FILE}" "${RESOLVED_FILE}" "${MODPROBE_FILE}" "${SSHD_FILE}" "${COREDUMP_FILE}" "${DCONF_DB_FILE}")
 
     for f in "${files[@]}"; do
         if [[ -f "${f}" ]]; then
@@ -289,18 +398,34 @@ reset_all() {
         fi
     done
 
+    if [[ -f "${FW_BACKUP_FILE}" ]]; then
+        local orig_zone
+        orig_zone=$(cat "${FW_BACKUP_FILE}")
+        if [[ "${DRY_RUN}" == true ]]; then
+            log_dry "Would restore firewalld default zone to ${orig_zone} and remove ${FW_BACKUP_FILE}"
+        else
+            if command -v firewall-cmd >/dev/null 2>&1; then
+                firewall-cmd --set-default-zone="${orig_zone}" >/dev/null 2>&1 || true
+                firewall-cmd --reload >/dev/null 2>&1 || true
+            fi
+            rm -f "${FW_BACKUP_FILE}"
+            log_ok "Restored firewalld default zone (${orig_zone})"
+        fi
+    fi
+
     if [[ "${DRY_RUN}" == false ]]; then
         sysctl --system >/dev/null
         systemctl reload-or-restart NetworkManager.service 2>/dev/null || true
         systemctl reload-or-restart systemd-resolved.service 2>/dev/null || true
         systemctl is-active --quiet sshd.service && systemctl reload sshd.service || true
+        command -v dconf >/dev/null 2>&1 && dconf update 2>/dev/null || true
         log_ok "System defaults restored."
     fi
 }
 
 show_status() {
-    echo "=== bluefin-hardening status ==="
-    for f in "${SYSCTL_FILE}" "${NM_FILE}" "${RESOLVED_FILE}" "${MODPROBE_FILE}" "${SSHD_FILE}"; do
+    echo "=== bluefin-hardening v${VERSION} status ==="
+    for f in "${SYSCTL_FILE}" "${NM_FILE}" "${RESOLVED_FILE}" "${MODPROBE_FILE}" "${SSHD_FILE}" "${COREDUMP_FILE}" "${DCONF_DB_FILE}"; do
         if [[ -f "${f}" ]]; then
             printf "  [ACTIVE]   %s\n" "${f}"
         else
@@ -309,7 +434,13 @@ show_status() {
     done
 
     echo ""
-    echo "=== Kernel & MAC Posture ==="
+    echo "=== Kernel, Boot & MAC Posture ==="
+    if command -v mokutil >/dev/null 2>&1; then
+        printf "  Secure Boot:              %s\n" "$(mokutil --sb-state 2>/dev/null | head -n1 || echo 'N/A')"
+    fi
+    if [[ -r /sys/kernel/security/lockdown ]]; then
+        printf "  Kernel Lockdown:          %s\n" "$(cat /sys/kernel/security/lockdown)"
+    fi
     printf "  kptr_restrict:            %s\n" "$(sysctl -n kernel.kptr_restrict 2>/dev/null || echo 'N/A')"
     printf "  dmesg_restrict:           %s\n" "$(sysctl -n kernel.dmesg_restrict 2>/dev/null || echo 'N/A')"
     printf "  yama.ptrace_scope:        %s\n" "$(sysctl -n kernel.yama.ptrace_scope 2>/dev/null || echo 'N/A')"
@@ -321,6 +452,27 @@ show_status() {
             echo "  AppArmor:                 enabled"
         else
             echo "  AppArmor:                 loaded (not mounted/enforced)"
+        fi
+    fi
+
+    if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld.service; then
+        if [[ "${EUID}" -ne 0 ]]; then
+            echo ""
+            echo "=== Firewall Posture ==="
+            echo "  (Run with sudo to inspect active firewalld zone and ports)"
+        else
+        local zone svcs ports
+        zone=$(firewall-cmd --get-default-zone 2>/dev/null || echo "unknown")
+        svcs=$(firewall-cmd --zone="${zone}" --list-services 2>/dev/null || echo "none")
+        ports=$(firewall-cmd --zone="${zone}" --list-ports 2>/dev/null || echo "none")
+        echo ""
+        echo "=== Firewall Posture ==="
+        printf "  Default Zone:             %s\n" "${zone}"
+        printf "  Allowed Services:         %s\n" "${svcs:-none}"
+        printf "  Open Ports:               %s\n" "${ports:-none}"
+        if firewall-cmd --get-active-zones 2>/dev/null | grep -q "^libvirt"; then
+            echo "  Libvirt Zone:             active (virbr0 NAT preserved)"
+        fi
         fi
     fi
 
@@ -389,11 +541,14 @@ case "${ACTION}" in
         reset_all
         ;;
     apply)
-        log_info "Applying bluefin-hardening (profile: ${PROFILE}, dry-run: ${DRY_RUN})..."
+        log_info "Applying bluefin-hardening v${VERSION} (profile: ${PROFILE}, dry-run: ${DRY_RUN})..."
         apply_sysctl
         apply_network
         apply_modprobe
         apply_ssh
-        log_ok "Done. Run 'sudo ./harden.sh --status' to verify active settings."
+        apply_coredump
+        apply_gnome
+        apply_firewall
+        log_ok "Done. Run './harden.sh --status' to verify active settings."
         ;;
 esac
