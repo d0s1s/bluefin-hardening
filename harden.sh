@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.6.3"
+VERSION="0.6.4"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -492,7 +492,7 @@ reset_all() {
     fi
 
     if [[ -f "${FW_BACKUP_FILE}" ]]; then
-        if grep -q "^TARGET_ZONE=" "${FW_BACKUP_FILE}" 2>/dev/null; then
+        if [[ "${DRY_RUN}" == false ]] && grep -q "^TARGET_ZONE=" "${FW_BACKUP_FILE}" 2>/dev/null; then
             local leg_zone leg_svcs
             leg_zone=$(grep "^TARGET_ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
             leg_svcs=$(grep "^SERVICES=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
