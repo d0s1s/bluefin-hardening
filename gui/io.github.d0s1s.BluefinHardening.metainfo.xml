@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.d0s1s.BluefinHardening</id>
+  <name>Bluefin Hardening</name>
+  <summary>Modular, reversible /etc hardening for immutable Linux desktops</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      Bluefin Hardening provides a transparent, opt-in, and 100% reversible security baseline for immutable Linux desktops (bootc / OSTree, tested on Bluefin Dakota) without modifying the base OS image.
+    </p>
+    <p>
+      Switch between Balanced and Strict profiles, preview changes with dry-run, audit MAC/firewall/Flatpak posture, and roll back to OS defaults anytime.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.d0s1s.BluefinHardening.desktop</launchable>
+  <url type="homepage">https://github.com</url>
+  <developer id="io.github.d0s1s">
+    <name>d0s1s</name>
+  </developer>
+  <releases>
+    <release version="0.6.0" date="2026-12-17"/>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

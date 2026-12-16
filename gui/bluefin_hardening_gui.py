@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import os
-import shutil
+import hashlib
 import subprocess
 import threading
 import gi
@@ -13,16 +13,22 @@ APP_ID = "io.github.d0s1s.BluefinHardening"
 IN_FLATPAK = os.path.exists("/.flatpak-info")
 
 
+BUNDLED_SCRIPT = "/app/share/bluefin-hardening/harden.sh"
+HOST_PRIV_SCRIPT = "/usr/local/libexec/bluefin-hardening/harden.sh"
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
 def find_harden_script():
-    if IN_FLATPAK and os.path.isfile("/app/share/bluefin-hardening/harden.sh"):
-        cache_dir = os.path.join(os.path.expanduser("~"), ".cache", "bluefin-hardening")
-        os.makedirs(cache_dir, exist_ok=True)
-        dst = os.path.join(cache_dir, "harden.sh")
-        shutil.copy2("/app/share/bluefin-hardening/harden.sh", dst)
-        os.chmod(dst, 0o755)
-        return dst
+    if IN_FLATPAK and os.path.isfile(BUNDLED_SCRIPT):
+        return BUNDLED_SCRIPT
     candidates = [
         os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "harden.sh")),
+        HOST_PRIV_SCRIPT,
         "/usr/local/bin/harden.sh",
     ]
     for path in candidates:
@@ -35,8 +41,9 @@ class HardeningWindow(Adw.ApplicationWindow):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.set_title("Bluefin Hardening")
-        self.set_default_size(680, 760)
+        self.set_default_size(700, 900)
         self.script_path = find_harden_script()
+        self.busy = False
 
         toolbar_view = Adw.ToolbarView()
         header = Adw.HeaderBar()
@@ -45,10 +52,10 @@ class HardeningWindow(Adw.ApplicationWindow):
         refresh_btn.connect("clicked", lambda *_: self.refresh_status())
         header.pack_start(refresh_btn)
 
-        reset_btn = Gtk.Button(label="Reset")
-        reset_btn.add_css_class("destructive-action")
-        reset_btn.connect("clicked", self.on_reset_clicked)
-        header.pack_end(reset_btn)
+        self.reset_btn = Gtk.Button(label="Reset")
+        self.reset_btn.add_css_class("destructive-action")
+        self.reset_btn.connect("clicked", self.on_reset_clicked)
+        header.pack_end(self.reset_btn)
 
         toolbar_view.add_top_bar(header)
 
@@ -81,7 +88,7 @@ class HardeningWindow(Adw.ApplicationWindow):
         )
         self.module_switches = {}
         modules = [
-            ("sysctl", "Kernel & Network Stack (sysctl)", "rp_filter, SYN cookies, kptr_restrict, dmesg_restrict"),
+            ("sysctl", "Kernel &amp; Network Stack (sysctl)", "rp_filter, SYN cookies, kptr_restrict, dmesg_restrict"),
             ("network", "Network Privacy", "Wi-Fi MAC randomization & DNS-over-TLS"),
             ("modprobe", "Kernel Attack Surface (modprobe)", "Blacklist legacy filesystems & uncommon protocols"),
             ("ssh", "SSH Server Hardening", "Key-only authentication & disable root login"),
@@ -112,15 +119,15 @@ class HardeningWindow(Adw.ApplicationWindow):
 
         # Action Buttons
         btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, halign=Gtk.Align.END)
-        dry_btn = Gtk.Button(label="Preview (Dry-Run)")
-        dry_btn.connect("clicked", lambda *_: self.run_hardening(dry_run=True))
+        self.dry_btn = Gtk.Button(label="Preview (Dry-Run)")
+        self.dry_btn.connect("clicked", lambda *_: self.run_hardening(dry_run=True))
 
-        apply_btn = Gtk.Button(label="Apply Hardening")
-        apply_btn.add_css_class("suggested-action")
-        apply_btn.connect("clicked", lambda *_: self.run_hardening(dry_run=False))
+        self.apply_btn = Gtk.Button(label="Apply Hardening")
+        self.apply_btn.add_css_class("suggested-action")
+        self.apply_btn.connect("clicked", lambda *_: self.run_hardening(dry_run=False))
 
-        btn_box.append(dry_btn)
-        btn_box.append(apply_btn)
+        btn_box.append(self.dry_btn)
+        btn_box.append(self.apply_btn)
         box.append(btn_box)
 
         # Output / Status Console
@@ -133,6 +140,7 @@ class HardeningWindow(Adw.ApplicationWindow):
         self.output_view = Gtk.TextView(
             editable=False,
             cursor_visible=False,
+            can_focus=False,
             monospace=True,
             top_margin=10,
             bottom_margin=10,
@@ -156,7 +164,34 @@ class HardeningWindow(Adw.ApplicationWindow):
     def set_output(self, text):
         self.output_buf.set_text(text)
 
+    def set_busy(self, state):
+        self.busy = state
+        for btn in (self.reset_btn, self.dry_btn, self.apply_btn):
+            btn.set_sensitive(not state)
+
     def build_host_cmd(self, args, privilege=False):
+        if IN_FLATPAK and os.path.isfile(BUNDLED_SCRIPT):
+            with open(BUNDLED_SCRIPT, "r", encoding="utf-8") as f:
+                script_body = f.read()
+            digest = sha256_file(BUNDLED_SCRIPT)
+            py_runner = (
+                "import hashlib, os, subprocess, sys, tempfile; "
+                "data = os.environ['BH_SCRIPT'].encode('utf-8'); "
+                "assert hashlib.sha256(data).hexdigest() == os.environ['BH_SHA256'], 'SHA256 mismatch'; "
+                "fd, p = tempfile.mkstemp(prefix='bh-', suffix='.sh'); "
+                "os.write(fd, data); os.fchmod(fd, 0o700); os.close(fd); "
+                "rc = subprocess.call(['/usr/bin/bash', p] + sys.argv[1:]); "
+                "os.unlink(p); sys.exit(rc)"
+            )
+            cmd = [
+                "flatpak-spawn", "--host",
+                f"--env=BH_SCRIPT={script_body}",
+                f"--env=BH_SHA256={digest}",
+            ]
+            if privilege:
+                cmd.append("pkexec")
+            cmd.extend(["/usr/bin/python3", "-c", py_runner] + args)
+            return cmd
         cmd = []
         if IN_FLATPAK:
             cmd.extend(["flatpak-spawn", "--host"])
@@ -166,7 +201,10 @@ class HardeningWindow(Adw.ApplicationWindow):
         return cmd
 
     def run_async(self, cmd, toast_msg=None, refresh_after=False):
-        self.set_output("Running: " + " ".join(cmd) + "\n\nPlease wait...")
+        if self.busy:
+            return
+        self.set_busy(True)
+        self.set_output("Running operation...\n\nPlease wait...")
 
         def worker():
             try:
@@ -183,6 +221,8 @@ class HardeningWindow(Adw.ApplicationWindow):
                     GLib.idle_add(self.refresh_status)
             except Exception as exc:
                 GLib.idle_add(self.set_output, f"Execution error: {exc}")
+            finally:
+                GLib.idle_add(self.set_busy, False)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -231,6 +271,21 @@ class HardeningWindow(Adw.ApplicationWindow):
 class HardeningApp(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID)
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        sm = Adw.StyleManager.get_default()
+        sm.set_color_scheme(Adw.ColorScheme.DEFAULT)
+        if not sm.get_dark():
+            try:
+                cmd = ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"]
+                if IN_FLATPAK:
+                    cmd = ["flatpak-spawn", "--host"] + cmd
+                out = subprocess.check_output(cmd, text=True, timeout=2).strip()
+                if "prefer-dark" in out:
+                    sm.set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+            except Exception:
+                pass
 
     def do_activate(self):
         win = self.props.active_window

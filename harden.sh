@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.5.0"
+VERSION="0.6.0"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -16,7 +16,8 @@ SYSCTL_FILE="/etc/sysctl.d/99-bluefin-hardening.conf"
 NM_FILE="/etc/NetworkManager/conf.d/99-bluefin-privacy.conf"
 RESOLVED_FILE="/etc/systemd/resolved.conf.d/99-bluefin-privacy.conf"
 MODPROBE_FILE="/etc/modprobe.d/99-bluefin-hardening.conf"
-SSHD_FILE="/etc/ssh/sshd_config.d/99-bluefin-hardening.conf"
+SSHD_FILE="/etc/ssh/sshd_config.d/00-bluefin-hardening.conf"
+LEGACY_SSHD_FILE="/etc/ssh/sshd_config.d/99-bluefin-hardening.conf"
 COREDUMP_FILE="/etc/systemd/coredump.conf.d/99-bluefin-hardening.conf"
 DCONF_PROFILE="/etc/dconf/profile/user"
 DCONF_DB_FILE="/etc/dconf/db/local.d/99-bluefin-privacy"
@@ -277,6 +278,9 @@ MaxAuthTries 3
 EOM
 )
 
+    if [[ "${DRY_RUN}" == false && -f "${LEGACY_SSHD_FILE}" ]]; then
+        rm -f "${LEGACY_SSHD_FILE}"
+    fi
     write_dropin "${SSHD_FILE}" "${content}"
 
     if [[ "${DRY_RUN}" == false ]] && systemctl is-active --quiet sshd.service; then
@@ -318,6 +322,7 @@ apply_gnome() {
     if [[ ! -f "${DCONF_PROFILE}" ]]; then
         local profile_content
         profile_content=$(cat <<'EOM'
+# Managed by bluefin-hardening
 user-db:user
 system-db:local
 EOM
@@ -377,14 +382,27 @@ apply_firewall() {
         return 0
     fi
 
-    systemctl enable --now firewalld.service >/dev/null 2>&1 || true
+    if ! systemctl enable --now firewalld.service >/dev/null 2>&1; then
+        log_warn "Failed to enable or start firewalld.service"
+        return 1
+    fi
 
     if [[ ! -f "${FW_BACKUP_FILE}" ]]; then
-        firewall-cmd --get-default-zone > "${FW_BACKUP_FILE}" 2>/dev/null || echo "lax" > "${FW_BACKUP_FILE}"
+        local orig_zone orig_svcs
+        orig_zone=$(firewall-cmd --get-default-zone 2>/dev/null || echo "lax")
+        orig_svcs=$(firewall-cmd --permanent --zone="${target_zone}" --list-services 2>/dev/null || echo "")
+        {
+            printf "ZONE=%s\n" "${orig_zone}"
+            printf "TARGET_ZONE=%s\n" "${target_zone}"
+            printf "SERVICES=%s\n" "${orig_svcs}"
+        } > "${FW_BACKUP_FILE}"
         chmod 0644 "${FW_BACKUP_FILE}"
     fi
 
-    firewall-cmd --set-default-zone="${target_zone}" >/dev/null 2>&1 || true
+    if ! firewall-cmd --set-default-zone="${target_zone}" >/dev/null 2>&1; then
+        log_warn "Failed to set firewalld default zone to ${target_zone}"
+        return 1
+    fi
     for svc in cockpit dhcpv6-client; do
         firewall-cmd --permanent --zone="${target_zone}" --remove-service="${svc}" >/dev/null 2>&1 || true
     done
@@ -392,13 +410,16 @@ apply_firewall() {
         firewall-cmd --permanent --zone="${target_zone}" --remove-service=mdns >/dev/null 2>&1 || true
         firewall-cmd --permanent --zone="${target_zone}" --remove-service=ssh >/dev/null 2>&1 || true
     fi
-    firewall-cmd --reload >/dev/null 2>&1 || true
+    if ! firewall-cmd --reload >/dev/null 2>&1; then
+        log_warn "Failed to reload firewalld configuration"
+        return 1
+    fi
     log_ok "Configured firewalld (default zone: ${target_zone}; libvirt zone preserved)"
 }
 
 reset_all() {
     log_info "Removing bluefin-hardening drop-in files..."
-    local files=("${SYSCTL_FILE}" "${NM_FILE}" "${RESOLVED_FILE}" "${MODPROBE_FILE}" "${SSHD_FILE}" "${COREDUMP_FILE}" "${DCONF_DB_FILE}")
+    local files=("${SYSCTL_FILE}" "${NM_FILE}" "${RESOLVED_FILE}" "${MODPROBE_FILE}" "${SSHD_FILE}" "${LEGACY_SSHD_FILE}" "${COREDUMP_FILE}" "${DCONF_DB_FILE}")
 
     for f in "${files[@]}"; do
         if [[ -f "${f}" ]]; then
@@ -411,18 +432,36 @@ reset_all() {
         fi
     done
 
+    if [[ -f "${DCONF_PROFILE}" ]] && grep -q "^# Managed by bluefin-hardening" "${DCONF_PROFILE}" 2>/dev/null; then
+        if [[ "${DRY_RUN}" == true ]]; then
+            log_dry "Would remove managed ${DCONF_PROFILE}"
+        else
+            rm -f "${DCONF_PROFILE}"
+            log_ok "Removed ${DCONF_PROFILE}"
+        fi
+    fi
+
     if [[ -f "${FW_BACKUP_FILE}" ]]; then
-        local orig_zone
-        orig_zone=$(cat "${FW_BACKUP_FILE}")
+        local orig_zone="lax" target_zone="public" orig_svcs=""
+        if grep -q "^ZONE=" "${FW_BACKUP_FILE}"; then
+            orig_zone=$(grep "^ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
+            target_zone=$(grep "^TARGET_ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
+            orig_svcs=$(grep "^SERVICES=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
+        else
+            orig_zone=$(cat "${FW_BACKUP_FILE}")
+        fi
         if [[ "${DRY_RUN}" == true ]]; then
             log_dry "Would restore firewalld default zone to ${orig_zone} and remove ${FW_BACKUP_FILE}"
         else
             if command -v firewall-cmd >/dev/null 2>&1; then
+                for svc in ${orig_svcs}; do
+                    firewall-cmd --permanent --zone="${target_zone}" --add-service="${svc}" >/dev/null 2>&1 || true
+                done
                 firewall-cmd --set-default-zone="${orig_zone}" >/dev/null 2>&1 || true
                 firewall-cmd --reload >/dev/null 2>&1 || true
             fi
             rm -f "${FW_BACKUP_FILE}"
-            log_ok "Restored firewalld default zone (${orig_zone})"
+            log_ok "Restored firewalld default zone (${orig_zone}) and services"
         fi
     fi
 
@@ -433,6 +472,9 @@ reset_all() {
         systemctl is-active --quiet sshd.service && systemctl reload sshd.service || true
         command -v dconf >/dev/null 2>&1 && dconf update 2>/dev/null || true
         log_ok "System defaults restored."
+        if [[ "$(sysctl -n kernel.kexec_load_disabled 2>/dev/null || echo 0)" == "1" ]] || [[ "$(sysctl -n kernel.unprivileged_bpf_disabled 2>/dev/null || echo 0)" == "1" ]]; then
+            log_warn "Note: One-way kernel sysctls (kexec_load_disabled / unprivileged_bpf_disabled) remain locked until reboot."
+        fi
     fi
 }
 
