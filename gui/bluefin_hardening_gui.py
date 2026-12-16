@@ -171,36 +171,33 @@ class HardeningWindow(Adw.ApplicationWindow):
 
     def build_host_cmd(self, args, privilege=False):
         if IN_FLATPAK and os.path.isfile(BUNDLED_SCRIPT):
-            with open(BUNDLED_SCRIPT, "r", encoding="utf-8") as f:
-                script_body = f.read()
+            with open(BUNDLED_SCRIPT, "rb") as f:
+                script_bytes = f.read()
             digest = sha256_file(BUNDLED_SCRIPT)
             py_runner = (
-                "import hashlib, os, subprocess, sys, tempfile; "
-                "data = os.environ['BH_SCRIPT'].encode('utf-8'); "
-                "assert hashlib.sha256(data).hexdigest() == os.environ['BH_SHA256'], 'SHA256 mismatch'; "
-                "fd, p = tempfile.mkstemp(prefix='bh-', suffix='.sh'); "
-                "os.write(fd, data); os.fchmod(fd, 0o700); os.close(fd); "
-                "rc = subprocess.call(['/usr/bin/bash', p] + sys.argv[1:]); "
-                "os.unlink(p); sys.exit(rc)"
+                f"import hashlib, os, subprocess, sys, tempfile; "
+                f"data = sys.stdin.buffer.read(); "
+                f"assert hashlib.sha256(data).hexdigest() == '{digest}', 'SHA256 mismatch'; "
+                f"fd, p = tempfile.mkstemp(prefix='bh-', suffix='.sh'); "
+                f"os.write(fd, data); os.fchmod(fd, 0o700); os.close(fd); "
+                f"rc = subprocess.call(['/usr/bin/bash', p] + sys.argv[1:]); "
+                f"os.unlink(p); sys.exit(rc)"
             )
-            cmd = [
-                "flatpak-spawn", "--host",
-                f"--env=BH_SCRIPT={script_body}",
-                f"--env=BH_SHA256={digest}",
-            ]
+            cmd = ["flatpak-spawn", "--host"]
             if privilege:
                 cmd.append("pkexec")
             cmd.extend(["/usr/bin/python3", "-c", py_runner] + args)
-            return cmd
+            return cmd, script_bytes
         cmd = []
         if IN_FLATPAK:
             cmd.extend(["flatpak-spawn", "--host"])
         if privilege:
             cmd.append("pkexec")
         cmd.extend([self.script_path] + args)
-        return cmd
+        return cmd, None
 
-    def run_async(self, cmd, toast_msg=None, refresh_after=False):
+    def run_async(self, cmd_info, toast_msg=None, refresh_after=False):
+        cmd, stdin_data = cmd_info
         if self.busy:
             return
         self.set_busy(True)
@@ -208,8 +205,10 @@ class HardeningWindow(Adw.ApplicationWindow):
 
         def worker():
             try:
-                proc = subprocess.run(cmd, capture_output=True, text=True)
-                clean = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
+                proc = subprocess.run(cmd, input=stdin_data, capture_output=True)
+                out_s = (proc.stdout or b"").decode("utf-8", errors="replace")
+                err_s = (proc.stderr or b"").decode("utf-8", errors="replace")
+                clean = out_s + ("\n" + err_s if err_s else "")
                 for ansi in ("\033[1;34m", "\033[1;32m", "\033[1;33m", "\033[1;35m", "\033[0m"):
                     clean = clean.replace(ansi, "")
                 GLib.idle_add(self.set_output, clean.strip())
