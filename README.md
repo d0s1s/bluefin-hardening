@@ -80,8 +80,13 @@ A native GTK4 / Libadwaita GUI is included in `gui/` for point-and-click configu
 python3 gui/bluefin_hardening_gui.py
 ```
 
-### Build & Install as a Flatpak
+### Install Pre-built Flatpak
+Download `bluefin-hardening.flatpak` from the [Releases](https://github.com) page and double-click it (or run `flatpak install --user -y ./bluefin-hardening.flatpak`).
+
+### Build & Install from Source (Flatpak)
 ```bash
+# Requires flatpak-builder and the GNOME 51 SDK
+flatpak install --system -y flathub org.gnome.Sdk//51
 flatpak-builder --user --force-clean --repo=repo build-dir gui/io.github.d0s1s.BluefinHardening.yml
 flatpak build-bundle repo bluefin-hardening.flatpak io.github.d0s1s.BluefinHardening
 flatpak install --user -y ./bluefin-hardening.flatpak
