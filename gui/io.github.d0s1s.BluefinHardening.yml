@@ -1,0 +1,24 @@
+app-id: io.github.d0s1s.BluefinHardening
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: bluefin-hardening-gui
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --talk-name=org.freedesktop.Flatpak
+  - --filesystem=xdg-cache/bluefin-hardening:create
+
+modules:
+  - name: bluefin-hardening
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 gui/bluefin_hardening_gui.py /app/bin/bluefin-hardening-gui
+      - install -Dm755 harden.sh /app/share/bluefin-hardening/harden.sh
+      - install -Dm644 gui/io.github.d0s1s.BluefinHardening.desktop /app/share/applications/io.github.d0s1s.BluefinHardening.desktop
+      - install -Dm644 gui/io.github.d0s1s.BluefinHardening.png /app/share/icons/hicolor/128x128/apps/io.github.d0s1s.BluefinHardening.png
+    sources:
+      - type: dir
+        path: ..

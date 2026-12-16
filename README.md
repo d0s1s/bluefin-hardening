@@ -68,3 +68,21 @@ sudo ./harden.sh --reset
 
 ## Disclaimer
 Review `harden.sh` before running it on your machine. While designed to preserve full desktop usability, always keep a recovery path in mind when modifying system security settings.
+
+---
+
+## Graphical Interface (GTK4 / Libadwaita Flatpak)
+
+A native GTK4 / Libadwaita GUI is included in `gui/` for point-and-click configuration, live `--dry-run` previews, and one-click rollback via `pkexec`.
+
+### Run locally
+```bash
+python3 gui/bluefin_hardening_gui.py
+```
+
+### Build & Install as a Flatpak
+```bash
+flatpak-builder --user --force-clean --repo=repo build-dir gui/io.github.d0s1s.BluefinHardening.yml
+flatpak build-bundle repo bluefin-hardening.flatpak io.github.d0s1s.BluefinHardening
+flatpak install --user -y ./bluefin-hardening.flatpak
+```
