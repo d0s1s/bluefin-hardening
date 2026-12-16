@@ -76,7 +76,7 @@ Review `harden.sh` before running it on your machine. While designed to preserve
 A native GTK4 / Libadwaita GUI is included for point-and-click configuration, live `--dry-run` previews, and one-click rollback via `pkexec`.
 
 ### Option 1: Install Pre-built Flatpak (Recommended — No build tools required)
-Download `bluefin-hardening.flatpak` from the [Latest Release](https://https://github.com) page and double-click it to install via Bazaar / GNOME Software, or run:
+Download `bluefin-hardening.flatpak` from the [Releases](../../releases/latest) section on the right sidebar and double-click it to install via Bazaar / GNOME Software, or run:
 ```bash
 flatpak install --user -y ./bluefin-hardening.flatpak
 ```
