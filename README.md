@@ -19,7 +19,7 @@ Inspired by **secureblue**, **nix-mineral**, and **SpiritualMachines/os-hardenin
   - **Kernel & FS (`sysctl`):** `kptr_restrict=2`, `dmesg_restrict=1`, `kexec_load_disabled=1`, `protected_fifos=2`, `protected_regular=2`, `suid_dumpable=0`.
   - **Firewall (`firewalld`):** Switches from the permissive default zone (`lax`, which leaves ports `1025-65535` open) to `public`, closing `cockpit` and `dhcpv6-client` while preserving the `libvirt` NAT bridge (`virbr0`) intact.
   - **Compatibility:** Preserves `ptrace` for Steam/Proton/debuggers and unprivileged user namespaces for Flatpak and Podman.
-- **`strict` (CIS Level 1-Style Workstation):**
+- **`strict` (CIS Level 1-Style Workstation):** *(Automatically skips `yama.ptrace_scope` with an informational log on kernels without Yama LSM active, such as Dakota/OGC)*
   - Includes everything in `balanced`, plus `yama.ptrace_scope=2` (when Yama LSM is available in the kernel), `unprivileged_bpf_disabled=1`, `bpf_jit_harden=2`, `perf_event_paranoid=3`, and sets the default `firewalld` zone to `drop` (also closing `mdns` and `ssh`, while keeping `libvirt` `virbr0` untouched).
 - **Shared Layers (Both Profiles):**
   - **Coredump Protection (`systemd-coredump`):** Disables saving process crash dumps to disk (`Storage=none`, `ProcessSizeMax=0`) to prevent credential leaks.
@@ -58,6 +58,9 @@ sudo ./harden.sh --profile balanced --skip firewall,gnome
 
 # Also blacklist Intel MEI modules (only if you don't use Intel AMT/vPro)
 sudo ./harden.sh --profile balanced --blacklist-mei
+
+# Block new USB devices while screen is locked (GNOME)
+sudo ./harden.sh --profile balanced --lock-usb-on-lock
 
 # Revert all changes and restore OS defaults (including original firewall zone)
 sudo ./harden.sh --reset

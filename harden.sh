@@ -4,12 +4,13 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for Bluefin & Dakota
 # License: MIT
 
-VERSION="0.2.0"
+VERSION="0.3.0"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
 SKIP_MODULES=""
 BLACKLIST_MEI=false
+LOCK_USB=false
 
 SYSCTL_FILE="/etc/sysctl.d/99-bluefin-hardening.conf"
 NM_FILE="/etc/NetworkManager/conf.d/99-bluefin-privacy.conf"
@@ -34,6 +35,7 @@ Options:
   --skip <list>                 Comma-separated modules to skip
                                 (sysctl,network,modprobe,ssh,coredump,gnome,firewall)
   --blacklist-mei               Also blacklist Intel MEI modules (mei_me, mei_wdt)
+  --lock-usb-on-lock            Block new USB devices while screen is locked (GNOME)
   --status                      Show active hardening status, firewall & Flatpak audit
   --reset                       Remove all drop-in files created by this tool and reload defaults
   -h, --help                    Show this help message
@@ -83,6 +85,8 @@ apply_sysctl() {
         local yama_line=""
         if [[ -f /proc/sys/kernel/yama/ptrace_scope ]]; then
             yama_line="kernel.yama.ptrace_scope = 2"
+        else
+            log_info "Yama LSM not active in running kernel; skipping yama.ptrace_scope."
         fi
         strict_block=$(cat <<EOM
 
@@ -319,6 +323,13 @@ EOM
         write_dropin "${DCONF_PROFILE}" "${profile_content}"
     fi
 
+    local usb_block=""
+    if [[ "${LOCK_USB}" == true ]]; then
+        usb_block="
+usb-protection=true
+usb-protection-level='lockscreen'"
+    fi
+
     local db_content
     db_content=$(cat <<'EOM'
 # Managed by bluefin-hardening
@@ -328,7 +339,7 @@ report-technical-problems=false
 send-software-usage-stats=false
 remove-old-temp-files=true
 remove-old-trash-files=true
-old-files-age=uint32 14
+old-files-age=uint32 14${usb_block}
 
 [org/gnome/system/location]
 enabled=false
@@ -443,15 +454,36 @@ show_status() {
     fi
     printf "  kptr_restrict:            %s\n" "$(sysctl -n kernel.kptr_restrict 2>/dev/null || echo 'N/A')"
     printf "  dmesg_restrict:           %s\n" "$(sysctl -n kernel.dmesg_restrict 2>/dev/null || echo 'N/A')"
-    printf "  yama.ptrace_scope:        %s\n" "$(sysctl -n kernel.yama.ptrace_scope 2>/dev/null || echo 'N/A')"
+    if [[ -f /proc/sys/kernel/yama/ptrace_scope ]]; then
+        printf "  yama.ptrace_scope:        %s\n" "$(sysctl -n kernel.yama.ptrace_scope)"
+    else
+        echo "  yama.ptrace_scope:        not available in kernel"
+    fi
+    printf "  split_lock_mitigate:      %s\n" "$(sysctl -n kernel.split_lock_mitigate 2>/dev/null || echo 'N/A')"
     printf "  unprivileged_bpf_disabled:%s\n" "$(sysctl -n kernel.unprivileged_bpf_disabled 2>/dev/null || echo 'N/A')"
     printf "  rp_filter (all):          %s\n" "$(sysctl -n net.ipv4.conf.all.rp_filter 2>/dev/null || echo 'N/A')"
 
-    if command -v aa-status >/dev/null 2>&1; then
-        if aa-status --enabled 2>/dev/null; then
-            echo "  AppArmor:                 enabled"
+    if [[ -r /sys/kernel/security/apparmor/profiles ]]; then
+        local prof_count
+        prof_count=$(wc -l < /sys/kernel/security/apparmor/profiles)
+        printf "  AppArmor:                 active (%s profiles loaded)\n" "${prof_count}"
+    elif command -v aa-status >/dev/null 2>&1; then
+        echo "  AppArmor:                 loaded (not mounted/enforced)"
+    fi
+
+    echo ""
+    echo "=== Local Privilege & Polkit Audit ==="
+    local target_user="${SUDO_USER:-$USER}"
+    printf "  User Groups (%s):      %s\n" "${target_user}" "$(id -nG "${target_user}" 2>/dev/null || echo 'N/A')"
+    if [[ -d /etc/polkit-1/rules.d ]]; then
+        local rules
+        rules=$(ls -1 /etc/polkit-1/rules.d/*.rules 2>/dev/null || true)
+        if [[ -n "${rules}" ]]; then
+            while IFS= read -r r; do
+                printf "  [POLKIT RULE] %s\n" "${r}"
+            done <<< "${rules}"
         else
-            echo "  AppArmor:                 loaded (not mounted/enforced)"
+            echo "  Custom Polkit Rules:      none"
         fi
     fi
 
@@ -509,6 +541,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --blacklist-mei)
             BLACKLIST_MEI=true
+            shift
+            ;;
+        --lock-usb-on-lock)
+            LOCK_USB=true
             shift
             ;;
         --status)
