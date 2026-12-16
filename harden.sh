@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.6.2"
+VERSION="0.6.3"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -157,7 +157,20 @@ EOM
 )
 
     if [[ "${DRY_RUN}" == false ]]; then
-        if [[ ! -f "${SYSCTL_BACKUP_FILE}" ]]; then
+        if [[ -f "${SYSCTL_BACKUP_FILE}" ]]; then
+            local tmp_snap
+            tmp_snap=$(mktemp)
+            while IFS='=' read -r bk bv; do
+                [[ -z "${bk}" ]] && continue
+                if grep -qE "^[[:space:]]*${bk}[[:space:]]*=" <<< "${content}"; then
+                    printf "%s=%s\n" "${bk}" "${bv}" >> "${tmp_snap}"
+                else
+                    sysctl -w "${bk}=${bv}" >/dev/null 2>&1 || true
+                fi
+            done < "${SYSCTL_BACKUP_FILE}"
+            mv "${tmp_snap}" "${SYSCTL_BACKUP_FILE}"
+            chmod 0644 "${SYSCTL_BACKUP_FILE}"
+        else
             : > "${SYSCTL_BACKUP_FILE}"
             chmod 0644 "${SYSCTL_BACKUP_FILE}"
         fi
@@ -479,6 +492,13 @@ reset_all() {
     fi
 
     if [[ -f "${FW_BACKUP_FILE}" ]]; then
+        if grep -q "^TARGET_ZONE=" "${FW_BACKUP_FILE}" 2>/dev/null; then
+            local leg_zone leg_svcs
+            leg_zone=$(grep "^TARGET_ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
+            leg_svcs=$(grep "^SERVICES=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
+            sed -i '/^TARGET_ZONE=/d;/^SERVICES=/d' "${FW_BACKUP_FILE}"
+            printf "ZONE_SVCS_%s=%s\n" "${leg_zone}" "${leg_svcs}" >> "${FW_BACKUP_FILE}"
+        fi
         local orig_zone="lax"
         if grep -q "^ZONE=" "${FW_BACKUP_FILE}"; then
             orig_zone=$(grep "^ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
