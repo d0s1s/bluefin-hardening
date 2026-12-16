@@ -81,7 +81,7 @@ python3 gui/bluefin_hardening_gui.py
 ```
 
 ### Install Pre-built Flatpak
-Download `bluefin-hardening.flatpak` from the [Releases](https://github.com) page and double-click it (or run `flatpak install --user -y ./bluefin-hardening.flatpak`).
+Download `bluefin-hardening.flatpak` from the [Releases](https://https://github.com) page and double-click it (or run `flatpak install --user -y ./bluefin-hardening.flatpak`).
 
 ### Build & Install from Source (Flatpak)
 ```bash
