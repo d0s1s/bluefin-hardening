@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.6.1"
+VERSION="0.6.2"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -156,14 +156,18 @@ ${strict_block}
 EOM
 )
 
-    if [[ "${DRY_RUN}" == false && ! -f "${SYSCTL_BACKUP_FILE}" ]]; then
-        : > "${SYSCTL_BACKUP_FILE}"
-        chmod 0644 "${SYSCTL_BACKUP_FILE}"
+    if [[ "${DRY_RUN}" == false ]]; then
+        if [[ ! -f "${SYSCTL_BACKUP_FILE}" ]]; then
+            : > "${SYSCTL_BACKUP_FILE}"
+            chmod 0644 "${SYSCTL_BACKUP_FILE}"
+        fi
         while IFS='=' read -r k _; do
             k=$(echo "${k}" | xargs)
             [[ -z "${k}" || "${k}" == \#* ]] && continue
-            cur=$(sysctl -n "${k}" 2>/dev/null || true)
-            [[ -n "${cur}" ]] && printf "%s=%s\n" "${k}" "${cur}" >> "${SYSCTL_BACKUP_FILE}"
+            if ! grep -q "^${k}=" "${SYSCTL_BACKUP_FILE}" 2>/dev/null; then
+                cur=$(sysctl -n "${k}" 2>/dev/null || true)
+                [[ -n "${cur}" ]] && printf "%s=%s\n" "${k}" "${cur}" >> "${SYSCTL_BACKUP_FILE}"
+            fi
         done <<< "${content}"
     fi
     write_dropin "${SYSCTL_FILE}" "${content}"
@@ -410,6 +414,12 @@ apply_firewall() {
         orig_zone=$(firewall-cmd --get-default-zone 2>/dev/null || echo "lax")
         printf "ZONE=%s\n" "${orig_zone}" > "${FW_BACKUP_FILE}"
         chmod 0644 "${FW_BACKUP_FILE}"
+    elif grep -q "^TARGET_ZONE=" "${FW_BACKUP_FILE}" 2>/dev/null; then
+        local leg_zone leg_svcs
+        leg_zone=$(grep "^TARGET_ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
+        leg_svcs=$(grep "^SERVICES=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
+        sed -i '/^TARGET_ZONE=/d;/^SERVICES=/d' "${FW_BACKUP_FILE}"
+        printf "ZONE_SVCS_%s=%s\n" "${leg_zone}" "${leg_svcs}" >> "${FW_BACKUP_FILE}"
     fi
     if ! grep -q "^ZONE_SVCS_${target_zone}=" "${FW_BACKUP_FILE}" 2>/dev/null; then
         local orig_svcs
