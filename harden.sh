@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.6.0"
+VERSION="0.6.1"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -22,6 +22,7 @@ COREDUMP_FILE="/etc/systemd/coredump.conf.d/99-bluefin-hardening.conf"
 DCONF_PROFILE="/etc/dconf/profile/user"
 DCONF_DB_FILE="/etc/dconf/db/local.d/99-bluefin-privacy"
 FW_BACKUP_FILE="/etc/bluefin-hardening-fw.state"
+SYSCTL_BACKUP_FILE="/etc/bluefin-hardening-sysctl.state"
 
 usage() {
     cat <<EOM
@@ -155,6 +156,16 @@ ${strict_block}
 EOM
 )
 
+    if [[ "${DRY_RUN}" == false && ! -f "${SYSCTL_BACKUP_FILE}" ]]; then
+        : > "${SYSCTL_BACKUP_FILE}"
+        chmod 0644 "${SYSCTL_BACKUP_FILE}"
+        while IFS='=' read -r k _; do
+            k=$(echo "${k}" | xargs)
+            [[ -z "${k}" || "${k}" == \#* ]] && continue
+            cur=$(sysctl -n "${k}" 2>/dev/null || true)
+            [[ -n "${cur}" ]] && printf "%s=%s\n" "${k}" "${cur}" >> "${SYSCTL_BACKUP_FILE}"
+        done <<< "${content}"
+    fi
     write_dropin "${SYSCTL_FILE}" "${content}"
 
     if [[ "${DRY_RUN}" == false ]]; then
@@ -328,6 +339,13 @@ system-db:local
 EOM
 )
         write_dropin "${DCONF_PROFILE}" "${profile_content}"
+    elif ! grep -qE "^[[:space:]]*system-db:local([[:space:]]|$)" "${DCONF_PROFILE}" 2>/dev/null; then
+        if [[ "${DRY_RUN}" == true ]]; then
+            log_dry "Would append system-db:local to existing ${DCONF_PROFILE}"
+        else
+            printf "\n# Added by bluefin-hardening\nsystem-db:local\n" >> "${DCONF_PROFILE}"
+            log_ok "Appended system-db:local to ${DCONF_PROFILE}"
+        fi
     fi
 
     local usb_block=""
@@ -388,15 +406,15 @@ apply_firewall() {
     fi
 
     if [[ ! -f "${FW_BACKUP_FILE}" ]]; then
-        local orig_zone orig_svcs
+        local orig_zone
         orig_zone=$(firewall-cmd --get-default-zone 2>/dev/null || echo "lax")
-        orig_svcs=$(firewall-cmd --permanent --zone="${target_zone}" --list-services 2>/dev/null || echo "")
-        {
-            printf "ZONE=%s\n" "${orig_zone}"
-            printf "TARGET_ZONE=%s\n" "${target_zone}"
-            printf "SERVICES=%s\n" "${orig_svcs}"
-        } > "${FW_BACKUP_FILE}"
+        printf "ZONE=%s\n" "${orig_zone}" > "${FW_BACKUP_FILE}"
         chmod 0644 "${FW_BACKUP_FILE}"
+    fi
+    if ! grep -q "^ZONE_SVCS_${target_zone}=" "${FW_BACKUP_FILE}" 2>/dev/null; then
+        local orig_svcs
+        orig_svcs=$(firewall-cmd --permanent --zone="${target_zone}" --list-services 2>/dev/null || echo "")
+        printf "ZONE_SVCS_%s=%s\n" "${target_zone}" "${orig_svcs}" >> "${FW_BACKUP_FILE}"
     fi
 
     if ! firewall-cmd --set-default-zone="${target_zone}" >/dev/null 2>&1; then
@@ -432,21 +450,28 @@ reset_all() {
         fi
     done
 
-    if [[ -f "${DCONF_PROFILE}" ]] && grep -q "^# Managed by bluefin-hardening" "${DCONF_PROFILE}" 2>/dev/null; then
-        if [[ "${DRY_RUN}" == true ]]; then
-            log_dry "Would remove managed ${DCONF_PROFILE}"
-        else
-            rm -f "${DCONF_PROFILE}"
-            log_ok "Removed ${DCONF_PROFILE}"
+    if [[ -f "${DCONF_PROFILE}" ]]; then
+        if grep -q "^# Managed by bluefin-hardening" "${DCONF_PROFILE}" 2>/dev/null; then
+            if [[ "${DRY_RUN}" == true ]]; then
+                log_dry "Would remove managed ${DCONF_PROFILE}"
+            else
+                rm -f "${DCONF_PROFILE}"
+                log_ok "Removed ${DCONF_PROFILE}"
+            fi
+        elif grep -q "^# Added by bluefin-hardening" "${DCONF_PROFILE}" 2>/dev/null; then
+            if [[ "${DRY_RUN}" == true ]]; then
+                log_dry "Would remove added system-db:local line from ${DCONF_PROFILE}"
+            else
+                sed -i '/^# Added by bluefin-hardening$/,+1d' "${DCONF_PROFILE}"
+                log_ok "Removed added system-db:local from ${DCONF_PROFILE}"
+            fi
         fi
     fi
 
     if [[ -f "${FW_BACKUP_FILE}" ]]; then
-        local orig_zone="lax" target_zone="public" orig_svcs=""
+        local orig_zone="lax"
         if grep -q "^ZONE=" "${FW_BACKUP_FILE}"; then
             orig_zone=$(grep "^ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
-            target_zone=$(grep "^TARGET_ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
-            orig_svcs=$(grep "^SERVICES=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
         else
             orig_zone=$(cat "${FW_BACKUP_FILE}")
         fi
@@ -454,9 +479,14 @@ reset_all() {
             log_dry "Would restore firewalld default zone to ${orig_zone} and remove ${FW_BACKUP_FILE}"
         else
             if command -v firewall-cmd >/dev/null 2>&1; then
-                for svc in ${orig_svcs}; do
-                    firewall-cmd --permanent --zone="${target_zone}" --add-service="${svc}" >/dev/null 2>&1 || true
-                done
+                while IFS='=' read -r key val; do
+                    if [[ "${key}" == ZONE_SVCS_* ]]; then
+                        local z="${key#ZONE_SVCS_}"
+                        for svc in ${val}; do
+                            firewall-cmd --permanent --zone="${z}" --add-service="${svc}" >/dev/null 2>&1 || true
+                        done
+                    fi
+                done < "${FW_BACKUP_FILE}"
                 firewall-cmd --set-default-zone="${orig_zone}" >/dev/null 2>&1 || true
                 firewall-cmd --reload >/dev/null 2>&1 || true
             fi
@@ -466,6 +496,13 @@ reset_all() {
     fi
 
     if [[ "${DRY_RUN}" == false ]]; then
+        if [[ -f "${SYSCTL_BACKUP_FILE}" ]]; then
+            while IFS='=' read -r k v; do
+                [[ -z "${k}" ]] && continue
+                sysctl -w "${k}=${v}" >/dev/null 2>&1 || true
+            done < "${SYSCTL_BACKUP_FILE}"
+            rm -f "${SYSCTL_BACKUP_FILE}"
+        fi
         sysctl --system >/dev/null
         systemctl reload-or-restart NetworkManager.service 2>/dev/null || true
         systemctl reload-or-restart systemd-resolved.service 2>/dev/null || true

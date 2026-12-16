@@ -212,6 +212,7 @@ class HardeningWindow(Adw.ApplicationWindow):
                 for ansi in ("\033[1;34m", "\033[1;32m", "\033[1;33m", "\033[1;35m", "\033[0m"):
                     clean = clean.replace(ansi, "")
                 GLib.idle_add(self.set_output, clean.strip())
+                GLib.idle_add(self.set_busy, False)
                 if toast_msg and proc.returncode == 0:
                     GLib.idle_add(self.toast_overlay.add_toast, Adw.Toast.new(toast_msg))
                 elif proc.returncode != 0:
@@ -219,9 +220,8 @@ class HardeningWindow(Adw.ApplicationWindow):
                 if refresh_after and proc.returncode == 0:
                     GLib.idle_add(self.refresh_status)
             except Exception as exc:
-                GLib.idle_add(self.set_output, f"Execution error: {exc}")
-            finally:
                 GLib.idle_add(self.set_busy, False)
+                GLib.idle_add(self.set_output, f"Execution error: {exc}")
 
         threading.Thread(target=worker, daemon=True).start()
 
