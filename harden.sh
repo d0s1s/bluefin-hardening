@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.4.0"
+VERSION="0.5.0"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -464,6 +464,16 @@ show_status() {
     printf "  split_lock_mitigate:      %s\n" "$(sysctl -n kernel.split_lock_mitigate 2>/dev/null || echo 'N/A')"
     printf "  unprivileged_bpf_disabled:%s\n" "$(sysctl -n kernel.unprivileged_bpf_disabled 2>/dev/null || echo 'N/A')"
     printf "  rp_filter (all):          %s\n" "$(sysctl -n net.ipv4.conf.all.rp_filter 2>/dev/null || echo 'N/A')"
+
+    if mountpoint -q /sys/fs/selinux 2>/dev/null; then
+        if [[ -r /sys/fs/selinux/enforce ]] && [[ "$(cat /sys/fs/selinux/enforce)" == "1" ]]; then
+            echo "  SELinux:                  Enforcing"
+        else
+            echo "  SELinux:                  Permissive"
+        fi
+    else
+        echo "  SELinux:                  not active"
+    fi
 
     if [[ -r /sys/kernel/security/apparmor/profiles ]]; then
         local prof_count
