@@ -20,7 +20,7 @@ Inspired by **secureblue**, **nix-mineral**, and **SpiritualMachines/os-hardenin
   - **Firewall (`firewalld`):** Switches from the permissive default zone (`lax`, which leaves ports `1025-65535` open) to `public`, closing `cockpit` and `dhcpv6-client` while preserving the `libvirt` NAT bridge (`virbr0`) intact.
   - **Compatibility:** Preserves `ptrace` for Steam/Proton/debuggers and unprivileged user namespaces for Flatpak and Podman.
 - **`strict` (CIS Level 1-Style Workstation):** *(Automatically skips `yama.ptrace_scope` with an informational log on kernels without Yama LSM active, such as Dakota/OGC)*
-  - Includes everything in `balanced`, plus `yama.ptrace_scope=2` (when Yama LSM is available in the kernel), `unprivileged_bpf_disabled=1`, `bpf_jit_harden=2`, `perf_event_paranoid=3`, and sets the default `firewalld` zone to `drop` (also closing `mdns` and `ssh`, while keeping `libvirt` `virbr0` untouched).
+  - Includes everything in `balanced`, plus `yama.ptrace_scope=2` (when Yama LSM is available in the kernel), `unprivileged_bpf_disabled=1`, `bpf_jit_harden=2`, `perf_event_paranoid=3`, `kernel.split_lock_mitigate=1` (restoring bus-lock DoS protection on gaming kernels), and sets the default `firewalld` zone to `drop` (also closing `mdns` and `ssh`, while keeping `libvirt` `virbr0` untouched).
 - **Shared Layers (Both Profiles):**
   - **Coredump Protection (`systemd-coredump`):** Disables saving process crash dumps to disk (`Storage=none`, `ProcessSizeMax=0`) to prevent credential leaks.
   - **Desktop Privacy (`dconf`):** Disables automatic problem reporting, usage statistics, and location services, and enables automatic cleanup of old temp/trash files (14 days).

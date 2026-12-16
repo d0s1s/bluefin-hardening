@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# bluefin-hardening: Modular, reversible /etc-based hardening for Bluefin & Dakota
+# bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.3.0"
+VERSION="0.4.0"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -24,7 +24,7 @@ FW_BACKUP_FILE="/etc/bluefin-hardening-fw.state"
 
 usage() {
     cat <<EOM
-bluefin-hardening v${VERSION} — Reversible /etc hardening for Bluefin & Dakota
+bluefin-hardening v${VERSION} — Reversible /etc hardening for immutable Linux desktops (tested on Bluefin Dakota)
 
 Usage:
   sudo ./harden.sh [OPTIONS]
@@ -95,6 +95,8 @@ ${yama_line}
 kernel.unprivileged_bpf_disabled = 1
 net.core.bpf_jit_harden = 2
 kernel.perf_event_paranoid = 3
+# Re-enable split-lock mitigation (protects against bus-lock DoS on gaming kernels)
+kernel.split_lock_mitigate = 1
 EOM
 )
     else
@@ -331,7 +333,7 @@ usb-protection-level='lockscreen'"
     fi
 
     local db_content
-    db_content=$(cat <<'EOM'
+    db_content=$(cat <<EOM
 # Managed by bluefin-hardening
 # Disable automatic problem reporting, connectivity checks, and location services
 [org/gnome/desktop/privacy]
