@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.6.7"
+VERSION="0.6.8"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -426,10 +426,13 @@ apply_firewall() {
         return 1
     fi
 
+    local created_backup=false
     if [[ ! -f "${FW_BACKUP_FILE}" ]]; then
         local orig_zone
         if ! orig_zone=$(firewall-cmd --get-default-zone 2>/dev/null) || [[ -z "${orig_zone}" ]]; then
             log_warn "Failed to query initial firewalld default zone"
+            [[ "${was_active}" == "false" ]] && systemctl stop firewalld.service >/dev/null 2>&1 || true
+            [[ "${was_enabled}" == "false" ]] && systemctl disable firewalld.service >/dev/null 2>&1 || true
             return 1
         fi
         {
@@ -438,6 +441,7 @@ apply_firewall() {
             printf "WAS_ACTIVE=%s\n" "${was_active}"
         } > "${FW_BACKUP_FILE}"
         chmod 0644 "${FW_BACKUP_FILE}"
+        created_backup=true
     elif grep -q "^TARGET_ZONE=" "${FW_BACKUP_FILE}" 2>/dev/null; then
         local leg_zone leg_svcs
         leg_zone=$(grep "^TARGET_ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
@@ -449,6 +453,11 @@ apply_firewall() {
         local orig_svcs
         if ! orig_svcs=$(firewall-cmd --permanent --zone="${target_zone}" --list-services 2>/dev/null); then
             log_warn "Failed to query initial firewalld services for zone '${target_zone}'"
+            if [[ "${created_backup}" == true ]]; then
+                rm -f "${FW_BACKUP_FILE}"
+                [[ "${was_active}" == "false" ]] && systemctl stop firewalld.service >/dev/null 2>&1 || true
+                [[ "${was_enabled}" == "false" ]] && systemctl disable firewalld.service >/dev/null 2>&1 || true
+            fi
             return 1
         fi
         printf "ZONE_SVCS_%s=%s\n" "${target_zone}" "${orig_svcs}" >> "${FW_BACKUP_FILE}"
@@ -566,6 +575,9 @@ reset_all() {
                 fw_ok=false
             fi
             if [[ "${fw_ok}" == true ]]; then
+                if ! grep -q "^WAS_ENABLED=" "${FW_BACKUP_FILE}" 2>/dev/null; then
+                    log_info "Legacy firewall backup did not record prior service enablement; keeping firewalld active."
+                fi
                 local was_enabled="true" was_active="true"
                 grep -q "^WAS_ENABLED=false$" "${FW_BACKUP_FILE}" 2>/dev/null && was_enabled="false"
                 grep -q "^WAS_ACTIVE=false$" "${FW_BACKUP_FILE}" 2>/dev/null && was_active="false"
