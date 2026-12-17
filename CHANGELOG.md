@@ -2,6 +2,11 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.6.11 - 2026-12-17
+- **Retry-Safe `firewalld` Stop/Disable in `--reset`:** Only stops or disables `firewalld.service` (`WAS_ACTIVE=false` / `WAS_ENABLED=false`) after all zone and service restorations succeed (`fw_ok=true`), keeping the daemon running if a retry is needed.
+- **Atomic `enable` + `start` Handling (`apply_firewall`):** Splits `systemctl enable` and `systemctl start` so a start failure automatically reverts `systemctl enable` when `firewalld` was previously disabled.
+- **Failed `sysctl` Key Retention on `strict` -> `balanced` Downgrade:** Retains reversible `strict`-exclusive keys in `/etc/bluefin-hardening-sysctl.state` with a warning if `sysctl -w` fails during profile downgrade so a subsequent `--reset` can retry restoring them.
+
 ## v0.6.10 - 2026-12-17
 - **Decoupled `firewalld` Unit State Restoration (`--reset`):** Ensures `firewalld.service` enablement and active state (`WAS_ENABLED` / `WAS_ACTIVE`) are always restored during `--reset` even if an individual zone or service rule fails to restore, while still preserving `/etc/bluefin-hardening-fw.state` on any error.
 - **AppStream MetaInfo Release Synchronization:** Added `0.6.10` release metadata to `gui/io.github.d0s1s.BluefinHardening.metainfo.xml`.
