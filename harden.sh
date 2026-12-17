@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.6.8"
+VERSION="0.6.9"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -426,13 +426,23 @@ apply_firewall() {
         return 1
     fi
 
+    rollback_fw_start() {
+        local rb_ok=true
+        if [[ "${was_active}" == "false" ]]; then
+            systemctl stop firewalld.service >/dev/null 2>&1 || rb_ok=false
+        fi
+        if [[ "${was_enabled}" == "false" ]]; then
+            systemctl disable firewalld.service >/dev/null 2>&1 || rb_ok=false
+        fi
+        [[ "${rb_ok}" == true ]]
+    }
+
     local created_backup=false
     if [[ ! -f "${FW_BACKUP_FILE}" ]]; then
         local orig_zone
         if ! orig_zone=$(firewall-cmd --get-default-zone 2>/dev/null) || [[ -z "${orig_zone}" ]]; then
             log_warn "Failed to query initial firewalld default zone"
-            [[ "${was_active}" == "false" ]] && systemctl stop firewalld.service >/dev/null 2>&1 || true
-            [[ "${was_enabled}" == "false" ]] && systemctl disable firewalld.service >/dev/null 2>&1 || true
+            rollback_fw_start || log_warn "Failed to revert firewalld service state after query error"
             return 1
         fi
         {
@@ -453,10 +463,10 @@ apply_firewall() {
         local orig_svcs
         if ! orig_svcs=$(firewall-cmd --permanent --zone="${target_zone}" --list-services 2>/dev/null); then
             log_warn "Failed to query initial firewalld services for zone '${target_zone}'"
-            if [[ "${created_backup}" == true ]]; then
-                rm -f "${FW_BACKUP_FILE}"
-                [[ "${was_active}" == "false" ]] && systemctl stop firewalld.service >/dev/null 2>&1 || true
-                [[ "${was_enabled}" == "false" ]] && systemctl disable firewalld.service >/dev/null 2>&1 || true
+            if rollback_fw_start; then
+                [[ "${created_backup}" == true ]] && rm -f "${FW_BACKUP_FILE}"
+            else
+                log_warn "Failed to revert firewalld service state; kept ${FW_BACKUP_FILE}"
             fi
             return 1
         fi
@@ -581,15 +591,25 @@ reset_all() {
                 local was_enabled="true" was_active="true"
                 grep -q "^WAS_ENABLED=false$" "${FW_BACKUP_FILE}" 2>/dev/null && was_enabled="false"
                 grep -q "^WAS_ACTIVE=false$" "${FW_BACKUP_FILE}" 2>/dev/null && was_active="false"
+                if [[ "${was_enabled}" == "false" ]]; then
+                    if ! systemctl disable firewalld.service >/dev/null 2>&1; then
+                        log_warn "Failed to disable firewalld.service during reset"
+                        fw_ok=false
+                    fi
+                else
+                    if ! systemctl enable firewalld.service >/dev/null 2>&1; then
+                        log_warn "Failed to enable firewalld.service during reset"
+                        fw_ok=false
+                    fi
+                fi
                 if [[ "${was_active}" == "false" ]]; then
                     if ! systemctl stop firewalld.service >/dev/null 2>&1; then
                         log_warn "Failed to stop firewalld.service during reset"
                         fw_ok=false
                     fi
-                fi
-                if [[ "${was_enabled}" == "false" ]]; then
-                    if ! systemctl disable firewalld.service >/dev/null 2>&1; then
-                        log_warn "Failed to disable firewalld.service during reset"
+                else
+                    if ! systemctl start firewalld.service >/dev/null 2>&1; then
+                        log_warn "Failed to start firewalld.service during reset"
                         fw_ok=false
                     fi
                 fi
