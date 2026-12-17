@@ -88,7 +88,7 @@ class HardeningWindow(Adw.ApplicationWindow):
         )
         self.module_switches = {}
         modules = [
-            ("sysctl", "Kernel & Network Stack (sysctl)", "rp_filter, SYN cookies, kptr_restrict, dmesg_restrict"),
+            ("sysctl", "Kernel &amp; Network Stack (sysctl)", "rp_filter, SYN cookies, kptr_restrict, dmesg_restrict"),
             ("network", "Network Privacy", "Wi-Fi MAC randomization & DNS-over-TLS"),
             ("modprobe", "Kernel Attack Surface (modprobe)", "Blacklist legacy filesystems & uncommon protocols"),
             ("ssh", "SSH Server Hardening", "Key-only authentication & disable root login"),
