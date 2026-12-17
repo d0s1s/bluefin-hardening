@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.6.12"
+VERSION="0.7.0"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -70,9 +70,15 @@ write_dropin() {
         return 0
     fi
 
-    mkdir -p "$(dirname "${target}")"
-    printf "%s\n" "${content}" > "${target}"
-    chmod 0644 "${target}"
+    local target_dir tmp_file
+    target_dir="$(dirname "${target}")"
+    mkdir -p "${target_dir}"
+    tmp_file=$(mktemp "${target_dir}/.bh-XXXXXX")
+    if ! printf "%s\n" "${content}" > "${tmp_file}" || ! chmod 0644 "${tmp_file}" || ! mv -f "${tmp_file}" "${target}"; then
+        rm -f "${tmp_file}"
+        log_warn "Failed to atomically write ${target}"
+        return 1
+    fi
     log_ok "Written ${target}"
 }
 
@@ -151,7 +157,6 @@ net.ipv6.conf.default.accept_source_route = 0
 # Ignore broadcast/bogus ICMP messages
 net.ipv4.icmp_echo_ignore_broadcasts = 1
 net.ipv4.icmp_ignore_bogus_error_responses = 1
-net.ipv4.tcp_timestamps = 0
 ${strict_block}
 EOM
 )
@@ -162,7 +167,7 @@ EOM
             tmp_snap=$(mktemp)
             while IFS='=' read -r bk bv; do
                 [[ -z "${bk}" ]] && continue
-                if grep -qE "^[[:space:]]*${bk}[[:space:]]*=" <<< "${content}"; then
+                if awk -F= -v k="${bk}" '{ key=$1; gsub(/^[[:space:]]+|[[:space:]]+$/, "", key); if (key == k) { found=1; exit } } END { exit !found }' <<< "${content}"; then
                     printf "%s=%s\n" "${bk}" "${bv}" >> "${tmp_snap}"
                 else
                     if ! sysctl -w "${bk}=${bv}" >/dev/null 2>&1; then
@@ -179,10 +184,11 @@ EOM
             : > "${SYSCTL_BACKUP_FILE}"
             chmod 0644 "${SYSCTL_BACKUP_FILE}"
         fi
+        local cur
         while IFS='=' read -r k _; do
             k=$(echo "${k}" | xargs)
             [[ -z "${k}" || "${k}" == \#* ]] && continue
-            if ! grep -q "^${k}=" "${SYSCTL_BACKUP_FILE}" 2>/dev/null; then
+            if ! awk -F= -v k="${k}" '$1 == k { found=1; exit } END { exit !found }' "${SYSCTL_BACKUP_FILE}" 2>/dev/null; then
                 cur=$(sysctl -n "${k}" 2>/dev/null || true)
                 [[ -n "${cur}" ]] && printf "%s=%s\n" "${k}" "${cur}" >> "${SYSCTL_BACKUP_FILE}"
             fi
@@ -787,7 +793,11 @@ show_status() {
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --profile)
-            PROFILE="${2:-}"
+            if [[ $# -lt 2 ]]; then
+                echo "Error: --profile requires a value ('balanced' or 'strict')." >&2
+                exit 1
+            fi
+            PROFILE="$2"
             if [[ "${PROFILE}" != "balanced" && "${PROFILE}" != "strict" ]]; then
                 echo "Error: --profile must be 'balanced' or 'strict'." >&2
                 exit 1
@@ -799,7 +809,20 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --skip)
-            SKIP_MODULES="${2:-}"
+            if [[ $# -lt 2 || -z "$2" ]]; then
+                echo "Error: --skip requires a comma-separated list of modules." >&2
+                exit 1
+            fi
+            SKIP_MODULES="$2"
+            IFS=',' read -ra _skip_arr <<< "${SKIP_MODULES}"
+            for _m in "${_skip_arr[@]}"; do
+                case "${_m}" in
+                    sysctl|network|modprobe|ssh|coredump|gnome|firewall) ;;
+                    *)
+                        log_warn "Unknown module '${_m}' in --skip (valid: sysctl,network,modprobe,ssh,coredump,gnome,firewall)"
+                        ;;
+                esac
+            done
             shift 2
             ;;
         --blacklist-mei)
@@ -832,6 +855,14 @@ done
 
 require_root
 
+GLOBAL_OK=true
+try_module() {
+    "$@" || {
+        log_warn "Module '$1' encountered errors."
+        GLOBAL_OK=false
+    }
+}
+
 case "${ACTION}" in
     status)
         show_status
@@ -841,13 +872,17 @@ case "${ACTION}" in
         ;;
     apply)
         log_info "Applying bluefin-hardening v${VERSION} (profile: ${PROFILE}, dry-run: ${DRY_RUN})..."
-        apply_sysctl
-        apply_network
-        apply_modprobe
-        apply_ssh
-        apply_coredump
-        apply_gnome
-        apply_firewall
+        try_module apply_sysctl
+        try_module apply_network
+        try_module apply_modprobe
+        try_module apply_ssh
+        try_module apply_coredump
+        try_module apply_gnome
+        try_module apply_firewall
+        if [[ "${GLOBAL_OK}" != true ]]; then
+            log_warn "Completed with module errors. Run './harden.sh --status' or '--reset' to review."
+            exit 1
+        fi
         log_ok "Done. Run './harden.sh --status' to verify active settings."
         ;;
 esac
