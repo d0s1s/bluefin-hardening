@@ -3,6 +3,11 @@
 All notable changes to `bluefin-hardening` are documented in this file.
 
 ## - 2026-12-17
+- **Strict Initial `firewalld` Query Validation:** Fails fast without writing `/etc/bluefin-hardening-fw.state` if `firewall-cmd --get-default-zone` or `--list-services` fails, preventing false fallback values (`lax` / empty services).
+- **Accurate `firewall-cmd --query-service` Exit Handling:** Distinguishes `rc=1` (service absent) from `rc>1` (daemon/CLI error) during both apply and `--reset`.
+- **Non-Zero Exit Propagation & Snapshot Preservation on Reset Failure:** Preserves `/etc/bluefin-hardening-fw.state` if `firewall-cmd` is missing during `--reset` and returns exit code `1` if any `firewalld`, `sysctl`, or `dconf` reset step fails.
+
+## - 2026-12-17
 - **Strict `firewalld` Service Removal & Reset Error Checking:** Verifies exit codes when removing active services during `apply_firewall()` and when restoring services, default zone, and reloading `firewalld` during `--reset`—reporting real failures and preserving `/etc/bluefin-hardening-fw.state` for retry if any step fails.
 
 ## - 2026-12-17
