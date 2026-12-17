@@ -2,6 +2,12 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.7.3 - 2026-12-17
+- **Plain `&` Row Titles (`set_use_markup(False)`):** Replaced `&amp;` entities with plain `&` on `Adw.SwitchRow` titles and disabled Pango markup parsing (`row.set_use_markup(False)`) so titles render cleanly across all Libadwaita versions.
+- **Top-Level `_rollback_fw_start` & Hardened Legacy Migration:** Moved `_rollback_fw_start()` to top-level scope, guarded `mktemp` failures under `set -u`, and handled empty `grep -vE` output cleanly during legacy firewall backup migration.
+- **Explicit Optional Feature Telemetry (`--status`):** Displays `[ACTIVE] Optional: Intel MEI blacklist` and `[ACTIVE] Optional: USB lock on lockscreen` in `--status` when enabled on disk.
+- **Documentation & Continuous Integration:** Added rollback note to `README.md` clarifying that manual file deletion does not revert `firewalld` state, and added `.github/workflows/ci.yml` (`bash -n`, `shellcheck`, `py_compile`, and root dry-run smoke tests).
+
 ## v0.7.2 - 2026-12-17
 - **Native `Adw.StyleManager` Theme Handling (`do_startup`):** Removed the synchronous `gsettings` dark-theme override on startup so Libadwaita tracks the system desktop color scheme natively without blocking startup.
 - **Disable Refresh Button While Busy (`set_busy`):** Stored `self.refresh_btn` on the window instance and disabled it alongside action buttons during active operations.

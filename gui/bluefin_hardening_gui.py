@@ -88,7 +88,7 @@ class HardeningWindow(Adw.ApplicationWindow):
         )
         self.module_switches = {}
         modules = [
-            ("sysctl", "Kernel &amp; Network Stack (sysctl)", "rp_filter, SYN cookies, kptr_restrict, dmesg_restrict"),
+            ("sysctl", "Kernel & Network Stack (sysctl)", "rp_filter, SYN cookies, kptr_restrict, dmesg_restrict"),
             ("network", "Network Privacy", "Wi-Fi MAC randomization & DNS-over-TLS"),
             ("modprobe", "Kernel Attack Surface (modprobe)", "Blacklist legacy filesystems & uncommon protocols"),
             ("ssh", "SSH Server Hardening", "Key-only authentication & disable root login"),
@@ -98,6 +98,7 @@ class HardeningWindow(Adw.ApplicationWindow):
         ]
         for key, title, subtitle in modules:
             row = Adw.SwitchRow(title=title, subtitle=subtitle)
+            row.set_use_markup(False)
             row.set_active(True)
             modules_group.add(row)
             self.module_switches[key] = row

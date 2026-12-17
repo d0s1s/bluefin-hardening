@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.7.2"
+VERSION="0.7.3"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -410,6 +410,19 @@ EOM
     fi
 }
 
+_rollback_fw_start() {
+    local was_active="$1"
+    local was_enabled="$2"
+    local rb_ok=true
+    if [[ "${was_active}" == "false" ]]; then
+        systemctl stop firewalld.service >/dev/null 2>&1 || rb_ok=false
+    fi
+    if [[ "${was_enabled}" == "false" ]]; then
+        systemctl disable firewalld.service >/dev/null 2>&1 || rb_ok=false
+    fi
+    [[ "${rb_ok}" == true ]]
+}
+
 apply_firewall() {
     if is_skipped "firewall"; then
         log_info "Skipping firewall module."
@@ -449,23 +462,14 @@ apply_firewall() {
         return 1
     fi
 
-    rollback_fw_start() {
-        local rb_ok=true
-        if [[ "${was_active}" == "false" ]]; then
-            systemctl stop firewalld.service >/dev/null 2>&1 || rb_ok=false
-        fi
-        if [[ "${was_enabled}" == "false" ]]; then
-            systemctl disable firewalld.service >/dev/null 2>&1 || rb_ok=false
-        fi
-        [[ "${rb_ok}" == true ]]
-    }
+
 
     local created_backup=false
     if [[ ! -f "${FW_BACKUP_FILE}" ]]; then
         local orig_zone
         if ! orig_zone=$(firewall-cmd --get-default-zone 2>/dev/null) || [[ -z "${orig_zone}" ]]; then
             log_warn "Failed to query initial firewalld default zone"
-            rollback_fw_start || log_warn "Failed to revert firewalld service state after query error"
+            _rollback_fw_start "${was_active}" "${was_enabled}" || log_warn "Failed to revert firewalld service state after query error"
             return 1
         fi
         {
@@ -479,13 +483,12 @@ apply_firewall() {
         local leg_zone leg_svcs tmp_fw
         leg_zone=$(grep -m1 "^TARGET_ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
         leg_svcs=$(grep -m1 "^SERVICES=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
-        tmp_fw=$(mktemp "$(dirname "${FW_BACKUP_FILE}")/.bh-fw-XXXXXX")
-        if grep -vE "^(TARGET_ZONE|SERVICES)=" "${FW_BACKUP_FILE}" > "${tmp_fw}" &&
+        if tmp_fw=$(mktemp "$(dirname "${FW_BACKUP_FILE}")/.bh-fw-XXXXXX") && { grep -vE "^(TARGET_ZONE|SERVICES)=" "${FW_BACKUP_FILE}" > "${tmp_fw}" || true; } &&
            printf "ZONE_SVCS_%s=%s\n" "${leg_zone}" "${leg_svcs}" >> "${tmp_fw}" &&
            chmod 0644 "${tmp_fw}" && mv -f "${tmp_fw}" "${FW_BACKUP_FILE}"; then
             :
         else
-            rm -f "${tmp_fw}"
+            rm -f "${tmp_fw:-}"
             log_warn "Failed to atomically migrate legacy firewall backup"
             return 1
         fi
@@ -494,7 +497,7 @@ apply_firewall() {
         local orig_svcs
         if ! orig_svcs=$(firewall-cmd --permanent --zone="${target_zone}" --list-services 2>/dev/null); then
             log_warn "Failed to query initial firewalld services for zone '${target_zone}'"
-            if rollback_fw_start; then
+            if _rollback_fw_start "${was_active}" "${was_enabled}"; then
                 [[ "${created_backup}" == true ]] && rm -f "${FW_BACKUP_FILE}"
             else
                 log_warn "Failed to revert firewalld service state; kept ${FW_BACKUP_FILE}"
@@ -571,13 +574,12 @@ reset_all() {
             local leg_zone leg_svcs tmp_fw
             leg_zone=$(grep -m1 "^TARGET_ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
             leg_svcs=$(grep -m1 "^SERVICES=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
-            tmp_fw=$(mktemp "$(dirname "${FW_BACKUP_FILE}")/.bh-fw-XXXXXX")
-            if grep -vE "^(TARGET_ZONE|SERVICES)=" "${FW_BACKUP_FILE}" > "${tmp_fw}" &&
+            if tmp_fw=$(mktemp "$(dirname "${FW_BACKUP_FILE}")/.bh-fw-XXXXXX") && { grep -vE "^(TARGET_ZONE|SERVICES)=" "${FW_BACKUP_FILE}" > "${tmp_fw}" || true; } &&
                printf "ZONE_SVCS_%s=%s\n" "${leg_zone}" "${leg_svcs}" >> "${tmp_fw}" &&
                chmod 0644 "${tmp_fw}" && mv -f "${tmp_fw}" "${FW_BACKUP_FILE}"; then
                 :
             else
-                rm -f "${tmp_fw}"
+                rm -f "${tmp_fw:-}"
                 log_warn "Failed to atomically migrate legacy firewall backup during reset"
                 reset_ok=false
             fi
@@ -721,6 +723,12 @@ show_status() {
             printf "  [INACTIVE] %s\n" "${f}"
         fi
     done
+    if [[ -f "${MODPROBE_FILE}" ]] && grep -q "blacklist mei" "${MODPROBE_FILE}" 2>/dev/null; then
+        echo "  [ACTIVE]   Optional: Intel MEI blacklist (--blacklist-mei)"
+    fi
+    if [[ -f "${DCONF_DB_FILE}" ]] && grep -q "usb-protection=true" "${DCONF_DB_FILE}" 2>/dev/null; then
+        echo "  [ACTIVE]   Optional: USB lock on lockscreen (--lock-usb-on-lock)"
+    fi
 
     echo ""
     echo "=== Kernel, Boot & MAC Posture ==="
