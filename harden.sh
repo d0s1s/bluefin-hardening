@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.6.11"
+VERSION="0.6.12"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -432,7 +432,11 @@ apply_firewall() {
     fi
     if ! systemctl start firewalld.service >/dev/null 2>&1; then
         log_warn "Failed to start firewalld.service"
-        [[ "${was_enabled}" == "false" ]] && systemctl disable firewalld.service >/dev/null 2>&1 || true
+        if [[ "${was_enabled}" == "false" ]]; then
+            if ! systemctl disable firewalld.service >/dev/null 2>&1; then
+                log_warn "Failed to revert firewalld.service enablement after start failure"
+            fi
+        fi
         return 1
     fi
 
@@ -597,29 +601,31 @@ reset_all() {
             if ! grep -q "^WAS_ENABLED=" "${FW_BACKUP_FILE}" 2>/dev/null; then
                 log_info "Legacy firewall backup did not record prior service enablement; keeping firewalld active."
             fi
-            if true; then
-                local was_enabled="true" was_active="true"
-                grep -q "^WAS_ENABLED=false$" "${FW_BACKUP_FILE}" 2>/dev/null && was_enabled="false"
-                grep -q "^WAS_ACTIVE=false$" "${FW_BACKUP_FILE}" 2>/dev/null && was_active="false"
-                if [[ "${was_enabled}" == "false" ]]; then
-                    if ! systemctl disable firewalld.service >/dev/null 2>&1; then
-                        log_warn "Failed to disable firewalld.service during reset"
-                        fw_ok=false
-                    fi
-                else
-                    if ! systemctl enable firewalld.service >/dev/null 2>&1; then
-                        log_warn "Failed to enable firewalld.service during reset"
-                        fw_ok=false
-                    fi
+            local was_enabled="true" was_active="true"
+            grep -q "^WAS_ENABLED=false$" "${FW_BACKUP_FILE}" 2>/dev/null && was_enabled="false"
+            grep -q "^WAS_ACTIVE=false$" "${FW_BACKUP_FILE}" 2>/dev/null && was_active="false"
+            if [[ "${was_enabled}" == "true" ]]; then
+                if ! systemctl enable firewalld.service >/dev/null 2>&1; then
+                    log_warn "Failed to enable firewalld.service during reset"
+                    fw_ok=false
                 fi
+            fi
+            if [[ "${was_active}" == "true" ]]; then
+                if ! systemctl start firewalld.service >/dev/null 2>&1; then
+                    log_warn "Failed to start firewalld.service during reset"
+                    fw_ok=false
+                fi
+            fi
+            if [[ "${fw_ok}" == true ]]; then
                 if [[ "${was_active}" == "false" ]]; then
                     if ! systemctl stop firewalld.service >/dev/null 2>&1; then
                         log_warn "Failed to stop firewalld.service during reset"
                         fw_ok=false
                     fi
-                else
-                    if ! systemctl start firewalld.service >/dev/null 2>&1; then
-                        log_warn "Failed to start firewalld.service during reset"
+                fi
+                if [[ "${was_enabled}" == "false" ]]; then
+                    if ! systemctl disable firewalld.service >/dev/null 2>&1; then
+                        log_warn "Failed to disable firewalld.service during reset"
                         fw_ok=false
                     fi
                 fi
