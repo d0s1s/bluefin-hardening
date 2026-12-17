@@ -2,6 +2,10 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.6.10 - 2026-12-17
+- **Decoupled `firewalld` Unit State Restoration (`--reset`):** Ensures `firewalld.service` enablement and active state (`WAS_ENABLED` / `WAS_ACTIVE`) are always restored during `--reset` even if an individual zone or service rule fails to restore, while still preserving `/etc/bluefin-hardening-fw.state` on any error.
+- **AppStream MetaInfo Release Synchronization:** Added `0.6.10` release metadata to `gui/io.github.d0s1s.BluefinHardening.metainfo.xml`.
+
 ## v0.6.9 - 2026-12-17
 - **Symmetric `firewalld` Service Enable/Start Restoration (`--reset`):** Explicitly runs `systemctl enable` and `systemctl start` when `WAS_ENABLED=true` or `WAS_ACTIVE=true` (in addition to `disable`/`stop` when `false`), verifying exit codes so manually stopped services are also restored cleanly.
 - **Verified Rollback on Service Query Failure (`apply_firewall`):** Reverts `firewalld.service` enablement/activation even when reapplying over an existing backup file, checking `systemctl` return codes and preserving newly created backup snapshots if rollback fails.
