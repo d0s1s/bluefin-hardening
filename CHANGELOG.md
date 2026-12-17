@@ -2,6 +2,10 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.6.9 - 2026-12-17
+- **Symmetric `firewalld` Service Enable/Start Restoration (`--reset`):** Explicitly runs `systemctl enable` and `systemctl start` when `WAS_ENABLED=true` or `WAS_ACTIVE=true` (in addition to `disable`/`stop` when `false`), verifying exit codes so manually stopped services are also restored cleanly.
+- **Verified Rollback on Service Query Failure (`apply_firewall`):** Reverts `firewalld.service` enablement/activation even when reapplying over an existing backup file, checking `systemctl` return codes and preserving newly created backup snapshots if rollback fails.
+
 ## v0.6.8 - 2026-12-17
 - **Legacy Single-Line + Multi-Zone Firewall Backup Compatibility:** Uses `head -n1` and `grep -m1 "^ZONE="` when reading `/etc/bluefin-hardening-fw.state` during `--reset`, preventing `ZONE_SVCS_*` lines from concatenating onto legacy `v0.2.0` zone backups.
 - **Atomic `firewalld` Service Rollback on Query Failure:** Reverts `firewalld.service` enablement/activation immediately if initial zone or service queries fail prior to writing the backup state file.
