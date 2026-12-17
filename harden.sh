@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.6.4"
+VERSION="0.6.5"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -444,13 +444,18 @@ apply_firewall() {
         log_warn "Failed to set firewalld default zone to ${target_zone}"
         return 1
     fi
-    for svc in cockpit dhcpv6-client; do
-        firewall-cmd --permanent --zone="${target_zone}" --remove-service="${svc}" >/dev/null 2>&1 || true
-    done
+    local svcs_to_remove=(cockpit dhcpv6-client)
     if [[ "${PROFILE}" == "strict" ]]; then
-        firewall-cmd --permanent --zone="${target_zone}" --remove-service=mdns >/dev/null 2>&1 || true
-        firewall-cmd --permanent --zone="${target_zone}" --remove-service=ssh >/dev/null 2>&1 || true
+        svcs_to_remove+=(mdns ssh)
     fi
+    for svc in "${svcs_to_remove[@]}"; do
+        if firewall-cmd --permanent --zone="${target_zone}" --query-service="${svc}" >/dev/null 2>&1; then
+            if ! firewall-cmd --permanent --zone="${target_zone}" --remove-service="${svc}" >/dev/null 2>&1; then
+                log_warn "Failed to remove firewalld service '${svc}' from zone '${target_zone}'"
+                return 1
+            fi
+        fi
+    done
     if ! firewall-cmd --reload >/dev/null 2>&1; then
         log_warn "Failed to reload firewalld configuration"
         return 1
@@ -508,20 +513,36 @@ reset_all() {
         if [[ "${DRY_RUN}" == true ]]; then
             log_dry "Would restore firewalld default zone to ${orig_zone} and remove ${FW_BACKUP_FILE}"
         else
+            local fw_ok=true
             if command -v firewall-cmd >/dev/null 2>&1; then
                 while IFS='=' read -r key val; do
                     if [[ "${key}" == ZONE_SVCS_* ]]; then
                         local z="${key#ZONE_SVCS_}"
                         for svc in ${val}; do
-                            firewall-cmd --permanent --zone="${z}" --add-service="${svc}" >/dev/null 2>&1 || true
+                            if ! firewall-cmd --permanent --zone="${z}" --query-service="${svc}" >/dev/null 2>&1; then
+                                if ! firewall-cmd --permanent --zone="${z}" --add-service="${svc}" >/dev/null 2>&1; then
+                                    log_warn "Failed to restore firewalld service '${svc}' in zone '${z}'"
+                                    fw_ok=false
+                                fi
+                            fi
                         done
                     fi
                 done < "${FW_BACKUP_FILE}"
-                firewall-cmd --set-default-zone="${orig_zone}" >/dev/null 2>&1 || true
-                firewall-cmd --reload >/dev/null 2>&1 || true
+                if ! firewall-cmd --set-default-zone="${orig_zone}" >/dev/null 2>&1; then
+                    log_warn "Failed to restore firewalld default zone to '${orig_zone}'"
+                    fw_ok=false
+                fi
+                if ! firewall-cmd --reload >/dev/null 2>&1; then
+                    log_warn "Failed to reload firewalld during reset"
+                    fw_ok=false
+                fi
             fi
-            rm -f "${FW_BACKUP_FILE}"
-            log_ok "Restored firewalld default zone (${orig_zone}) and services"
+            if [[ "${fw_ok}" == true ]]; then
+                rm -f "${FW_BACKUP_FILE}"
+                log_ok "Restored firewalld default zone (${orig_zone}) and services"
+            else
+                log_warn "Firewall restoration encountered errors; kept ${FW_BACKUP_FILE} for retry"
+            fi
         fi
     fi
 
