@@ -2,6 +2,11 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.7.2 - 2026-12-17
+- **Native `Adw.StyleManager` Theme Handling (`do_startup`):** Removed the synchronous `gsettings` dark-theme override on startup so Libadwaita tracks the system desktop color scheme natively without blocking startup.
+- **Disable Refresh Button While Busy (`set_busy`):** Stored `self.refresh_btn` on the window instance and disabled it alongside action buttons during active operations.
+- **Explicit `subprocess.run` `kwargs` Handling:** Separated `stdin=subprocess.DEVNULL` and `input=stdin_data` via `run_kwargs` for clarity and maintainability.
+
 ## v0.7.1 - 2026-12-17
 - **Atomic Legacy `firewalld` Backup Migration:** Migrates `TARGET_ZONE` / `SERVICES` snapshots via `mktemp` + `mv` during both apply and `--reset` instead of in-place `sed -i` + append.
 - **Strict `sysctl --system` Reload Check (`apply_sysctl`):** Verifies `sysctl --system` exit code so failed kernel parameter reloads are reported instead of silently succeeding.
