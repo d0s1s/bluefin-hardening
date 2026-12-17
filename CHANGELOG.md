@@ -2,6 +2,12 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.7.1 - 2026-12-17
+- **Atomic Legacy `firewalld` Backup Migration:** Migrates `TARGET_ZONE` / `SERVICES` snapshots via `mktemp` + `mv` during both apply and `--reset` instead of in-place `sed -i` + append.
+- **Strict `sysctl --system` Reload Check (`apply_sysctl`):** Verifies `sysctl --system` exit code so failed kernel parameter reloads are reported instead of silently succeeding.
+- **Unified Non-Abortive `--reset` & Complete `--status` Output:** Propagates `reset_all` exit status cleanly, guards `${SUDO_USER:-${USER:-root}}` under `set -u`, and explicitly reports `firewalld: inactive` when the daemon is stopped.
+- **GTK4 / Libadwaita GUI Polish:** Relies natively on `Adw.StyleManager` without blocking `gsettings` startup overrides, instantiates `Adw.Toast` on the GLib main loop, disables `refresh_btn` while busy, and passes `stdin=DEVNULL` when no stdin payload is used.
+
 ## v0.7.0 - 2026-12-17
 - **Non-Abortive Module Execution (`try_module` + `GLOBAL_OK`):** Prevents `set -e` from silently aborting mid-run when a single module fails, ensuring remaining modules run, warnings are reported, and exit code `1` is returned cleanly.
 - **Atomic Drop-In Writes (`write_dropin`):** Writes configuration files via `mktemp` in the target directory followed by `chmod 0644` and atomic `mv -f` to prevent truncated files in `/etc`.
