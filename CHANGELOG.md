@@ -2,6 +2,10 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.6.12 - 2026-12-17
+- **Guarded `firewalld` Stop/Disable Behind `fw_ok=true` (`--reset`):** Ensures `systemctl stop` and `systemctl disable` only execute once all zone and service restorations succeed, keeping `firewalld` active for retries if any rule restoration fails.
+- **Explicit Warning on Failed `enable` Rollback (`apply_firewall`):** Logs an explicit warning if reverting `systemctl disable` fails after a `systemctl start` error.
+
 ## v0.6.11 - 2026-12-17
 - **Retry-Safe `firewalld` Stop/Disable in `--reset`:** Only stops or disables `firewalld.service` (`WAS_ACTIVE=false` / `WAS_ENABLED=false`) after all zone and service restorations succeed (`fw_ok=true`), keeping the daemon running if a retry is needed.
 - **Atomic `enable` + `start` Handling (`apply_firewall`):** Splits `systemctl enable` and `systemctl start` so a start failure automatically reverts `systemctl enable` when `firewalld` was previously disabled.
