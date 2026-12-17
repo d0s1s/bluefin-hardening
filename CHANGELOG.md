@@ -3,6 +3,9 @@
 All notable changes to `bluefin-hardening` are documented in this file.
 
 ## - 2026-12-17
+- **Strict `firewalld` Service Removal & Reset Error Checking:** Verifies exit codes when removing active services during `apply_firewall()` and when restoring services, default zone, and reloading `firewalld` during `--reset`—reporting real failures and preserving `/etc/bluefin-hardening-fw.state` for retry if any step fails.
+
+## - 2026-12-17
 - **Strictly Read-Only `--reset --dry-run`:** Ensures legacy `v0.6.0` firewall state migration in `reset_all()` only executes when `DRY_RUN=false`, guaranteeing zero filesystem mutations during dry-run previews.
 
 ## - 2026-12-17
