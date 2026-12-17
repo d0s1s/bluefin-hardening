@@ -537,7 +537,7 @@ reset_all() {
         if grep -q "^ZONE=" "${FW_BACKUP_FILE}"; then
             orig_zone=$(grep -m1 "^ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
         else
-            orig_zone=$(cat "${FW_BACKUP_FILE}")
+            orig_zone=$(head -n1 "${FW_BACKUP_FILE}")
         fi
         if [[ "${DRY_RUN}" == true ]]; then
             log_dry "Would restore firewalld default zone to ${orig_zone} and remove ${FW_BACKUP_FILE}"
