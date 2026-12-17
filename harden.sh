@@ -535,7 +535,7 @@ reset_all() {
         fi
         local orig_zone="lax"
         if grep -q "^ZONE=" "${FW_BACKUP_FILE}"; then
-            orig_zone=$(grep "^ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
+            orig_zone=$(grep -m1 "^ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
         else
             orig_zone=$(cat "${FW_BACKUP_FILE}")
         fi
