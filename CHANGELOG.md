@@ -3,6 +3,23 @@
 All notable changes to `bluefin-hardening` are documented in this file.
 
 ## - 2026-12-17
+- **Strictly Read-Only `--reset --dry-run`:** Ensures legacy `v0.6.0` firewall state migration in `reset_all()` only executes when `DRY_RUN=false`, guaranteeing zero filesystem mutations during dry-run previews.
+
+## - 2026-12-17
+- **Clean `strict` -> `balanced` `sysctl` Downgrade:** Restores `strict`-exclusive kernel parameters (`bpf_jit_harden`, `perf_event_paranoid`, `split_lock_mitigate`, etc.) to their pre-hardening values via `sysctl -w` when switching back from `strict` to `balanced`.
+- **Legacy `v0.6.0` Firewall Migration in `--reset`:** Ensures `reset_all()` migrates legacy `TARGET_ZONE` / `SERVICES` backup files to the multi-zone `ZONE_SVCS_*` format before restoring services.
+
+## - 2026-12-17
+- **Per-Key `sysctl` State Capture:** Snapshots pre-hardening `sysctl` values individually per parameter key rather than once per file, capturing `strict`-only parameters when upgrading from `balanced` to `strict`.
+- **Automatic `v0.6.0` Firewall State Migration:** Migrates legacy `TARGET_ZONE` / `SERVICES` entries in `/etc/bluefin-hardening-fw.state` to the multi-zone `ZONE_SVCS_*` format when switching profiles after an upgrade.
+
+## - 2026-12-17
+- **Multi-Zone `firewalld` Rollback:** Snapshots original permanent services across all modified zones (`public` and `drop`) so `--reset` restores every zone cleanly after profile switches.
+- **Explicit Reversible `sysctl` Restoration (`--reset`):** Saves pre-hardening `sysctl` values and restores them via `sysctl -w` on `--reset` (while warning on one-way parameters requiring reboot).
+- **Existing `dconf` Profile Compatibility:** Appends `system-db:local` when `/etc/dconf/profile/user` already exists without it, removing only the added entry on `--reset`.
+- **Post-Operation GUI Status Refresh:** Releases the UI concurrency lock (`busy`) prior to triggering `refresh_status()`.
+
+## - 2026-12-17
 - **Hardened Flatpak + `pkexec` Execution:** Passes the bundled `harden.sh` via `stdin` with embedded SHA-256 digest verification and runs it through a restricted temporary file descriptor on the host, eliminating user-writable `~/.cache` staging prior to privilege elevation.
 - **Complete `firewalld` & `dconf` Rollback (`--reset`):** Saves and restores original permanent firewall services alongside the default zone, checks real `firewall-cmd` exit codes instead of masking errors, and removes `/etc/dconf/profile/user` when managed by `bluefin-hardening`.
 - **OpenSSH Directive Precedence:** Installs SSH rules at `/etc/ssh/sshd_config.d/00-bluefin-hardening.conf` (migrating away from `99-`) so restrictions take precedence over later drop-ins.
