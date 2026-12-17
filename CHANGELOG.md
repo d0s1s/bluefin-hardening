@@ -2,6 +2,13 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.7.0 - 2026-12-17
+- **Non-Abortive Module Execution (`try_module` + `GLOBAL_OK`):** Prevents `set -e` from silently aborting mid-run when a single module fails, ensuring remaining modules run, warnings are reported, and exit code `1` is returned cleanly.
+- **Atomic Drop-In Writes (`write_dropin`):** Writes configuration files via `mktemp` in the target directory followed by `chmod 0644` and atomic `mv -f` to prevent truncated files in `/etc`.
+- **Strict CLI Option & Module Validation (`--profile`, `--skip`):** Validates missing option arguments prior to `shift 2` and warns on unknown module names passed to `--skip`.
+- **Modern TCP Baseline (`net.ipv4.tcp_timestamps`):** Removed `net.ipv4.tcp_timestamps = 0` from the `sysctl` baseline to preserve PAWS sequence-number protection and accurate RTT estimation on modern kernels (aligned with KSPP and secureblue).
+- **Exact Literal `sysctl` Key Matching & Cleanup:** Replaces unescaped regex `grep` with exact `awk` key comparison, scopes `cur` locally, moves `_rollback_fw_start` to top level, adds a reboot notice for `modprobe` blacklists on `--reset`, guards `${SUDO_USER:-${USER:-root}}` under `set -u`, and explicitly reports `firewalld: inactive` in `--status`.
+
 ## v0.6.12 - 2026-12-17
 - **Guarded `firewalld` Stop/Disable Behind `fw_ok=true` (`--reset`):** Ensures `systemctl stop` and `systemctl disable` only execute once all zone and service restorations succeed, keeping `firewalld` active for retries if any rule restoration fails.
 - **Explicit Warning on Failed `enable` Rollback (`apply_firewall`):** Logs an explicit warning if reverting `systemctl disable` fails after a `systemctl start` error.
