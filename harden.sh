@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.6.6"
+VERSION="0.6.7"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -417,6 +417,10 @@ apply_firewall() {
         return 0
     fi
 
+    local was_enabled="true" was_active="true"
+    systemctl is-enabled --quiet firewalld.service 2>/dev/null || was_enabled="false"
+    systemctl is-active --quiet firewalld.service 2>/dev/null || was_active="false"
+
     if ! systemctl enable --now firewalld.service >/dev/null 2>&1; then
         log_warn "Failed to enable or start firewalld.service"
         return 1
@@ -428,7 +432,11 @@ apply_firewall() {
             log_warn "Failed to query initial firewalld default zone"
             return 1
         fi
-        printf "ZONE=%s\n" "${orig_zone}" > "${FW_BACKUP_FILE}"
+        {
+            printf "ZONE=%s\n" "${orig_zone}"
+            printf "WAS_ENABLED=%s\n" "${was_enabled}"
+            printf "WAS_ACTIVE=%s\n" "${was_active}"
+        } > "${FW_BACKUP_FILE}"
         chmod 0644 "${FW_BACKUP_FILE}"
     elif grep -q "^TARGET_ZONE=" "${FW_BACKUP_FILE}" 2>/dev/null; then
         local leg_zone leg_svcs
@@ -558,8 +566,25 @@ reset_all() {
                 fw_ok=false
             fi
             if [[ "${fw_ok}" == true ]]; then
+                local was_enabled="true" was_active="true"
+                grep -q "^WAS_ENABLED=false$" "${FW_BACKUP_FILE}" 2>/dev/null && was_enabled="false"
+                grep -q "^WAS_ACTIVE=false$" "${FW_BACKUP_FILE}" 2>/dev/null && was_active="false"
+                if [[ "${was_active}" == "false" ]]; then
+                    if ! systemctl stop firewalld.service >/dev/null 2>&1; then
+                        log_warn "Failed to stop firewalld.service during reset"
+                        fw_ok=false
+                    fi
+                fi
+                if [[ "${was_enabled}" == "false" ]]; then
+                    if ! systemctl disable firewalld.service >/dev/null 2>&1; then
+                        log_warn "Failed to disable firewalld.service during reset"
+                        fw_ok=false
+                    fi
+                fi
+            fi
+            if [[ "${fw_ok}" == true ]]; then
                 rm -f "${FW_BACKUP_FILE}"
-                log_ok "Restored firewalld default zone (${orig_zone}) and services"
+                log_ok "Restored firewalld state (default zone: ${orig_zone})"
             else
                 log_warn "Firewall restoration encountered errors; kept ${FW_BACKUP_FILE} for retry"
                 reset_ok=false
@@ -569,11 +594,26 @@ reset_all() {
 
     if [[ "${DRY_RUN}" == false ]]; then
         if [[ -f "${SYSCTL_BACKUP_FILE}" ]]; then
+            local tmp_sys_snap sysctl_restore_ok=true
+            tmp_sys_snap=$(mktemp)
             while IFS='=' read -r k v; do
                 [[ -z "${k}" ]] && continue
-                sysctl -w "${k}=${v}" >/dev/null 2>&1 || true
+                if ! sysctl -w "${k}=${v}" >/dev/null 2>&1; then
+                    if [[ "${k}" != "kernel.kexec_load_disabled" && "${k}" != "kernel.unprivileged_bpf_disabled" ]]; then
+                        log_warn "Failed to restore sysctl '${k}=${v}'"
+                        printf "%s=%s\n" "${k}" "${v}" >> "${tmp_sys_snap}"
+                        sysctl_restore_ok=false
+                    fi
+                fi
             done < "${SYSCTL_BACKUP_FILE}"
-            rm -f "${SYSCTL_BACKUP_FILE}"
+            if [[ "${sysctl_restore_ok}" == true ]]; then
+                rm -f "${SYSCTL_BACKUP_FILE}" "${tmp_sys_snap}"
+            else
+                mv "${tmp_sys_snap}" "${SYSCTL_BACKUP_FILE}"
+                chmod 0644 "${SYSCTL_BACKUP_FILE}"
+                log_warn "Some sysctl keys failed to restore; kept ${SYSCTL_BACKUP_FILE} for retry"
+                reset_ok=false
+            fi
         fi
         if ! sysctl --system >/dev/null 2>&1; then
             log_warn "Failed to reload sysctl settings during reset"
