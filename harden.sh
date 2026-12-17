@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.6.5"
+VERSION="0.6.6"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -424,7 +424,10 @@ apply_firewall() {
 
     if [[ ! -f "${FW_BACKUP_FILE}" ]]; then
         local orig_zone
-        orig_zone=$(firewall-cmd --get-default-zone 2>/dev/null || echo "lax")
+        if ! orig_zone=$(firewall-cmd --get-default-zone 2>/dev/null) || [[ -z "${orig_zone}" ]]; then
+            log_warn "Failed to query initial firewalld default zone"
+            return 1
+        fi
         printf "ZONE=%s\n" "${orig_zone}" > "${FW_BACKUP_FILE}"
         chmod 0644 "${FW_BACKUP_FILE}"
     elif grep -q "^TARGET_ZONE=" "${FW_BACKUP_FILE}" 2>/dev/null; then
@@ -436,7 +439,10 @@ apply_firewall() {
     fi
     if ! grep -q "^ZONE_SVCS_${target_zone}=" "${FW_BACKUP_FILE}" 2>/dev/null; then
         local orig_svcs
-        orig_svcs=$(firewall-cmd --permanent --zone="${target_zone}" --list-services 2>/dev/null || echo "")
+        if ! orig_svcs=$(firewall-cmd --permanent --zone="${target_zone}" --list-services 2>/dev/null); then
+            log_warn "Failed to query initial firewalld services for zone '${target_zone}'"
+            return 1
+        fi
         printf "ZONE_SVCS_%s=%s\n" "${target_zone}" "${orig_svcs}" >> "${FW_BACKUP_FILE}"
     fi
 
@@ -449,11 +455,16 @@ apply_firewall() {
         svcs_to_remove+=(mdns ssh)
     fi
     for svc in "${svcs_to_remove[@]}"; do
-        if firewall-cmd --permanent --zone="${target_zone}" --query-service="${svc}" >/dev/null 2>&1; then
+        local q_rc=0
+        firewall-cmd --permanent --zone="${target_zone}" --query-service="${svc}" >/dev/null 2>&1 || q_rc=$?
+        if [[ "${q_rc}" -eq 0 ]]; then
             if ! firewall-cmd --permanent --zone="${target_zone}" --remove-service="${svc}" >/dev/null 2>&1; then
                 log_warn "Failed to remove firewalld service '${svc}' from zone '${target_zone}'"
                 return 1
             fi
+        elif [[ "${q_rc}" -ne 1 ]]; then
+            log_warn "Error querying firewalld service '${svc}' in zone '${target_zone}' (exit ${q_rc})"
+            return 1
         fi
     done
     if ! firewall-cmd --reload >/dev/null 2>&1; then
@@ -464,6 +475,7 @@ apply_firewall() {
 }
 
 reset_all() {
+    local reset_ok=true
     log_info "Removing bluefin-hardening drop-in files..."
     local files=("${SYSCTL_FILE}" "${NM_FILE}" "${RESOLVED_FILE}" "${MODPROBE_FILE}" "${SSHD_FILE}" "${LEGACY_SSHD_FILE}" "${COREDUMP_FILE}" "${DCONF_DB_FILE}")
 
@@ -519,11 +531,16 @@ reset_all() {
                     if [[ "${key}" == ZONE_SVCS_* ]]; then
                         local z="${key#ZONE_SVCS_}"
                         for svc in ${val}; do
-                            if ! firewall-cmd --permanent --zone="${z}" --query-service="${svc}" >/dev/null 2>&1; then
+                            local q_rc=0
+                            firewall-cmd --permanent --zone="${z}" --query-service="${svc}" >/dev/null 2>&1 || q_rc=$?
+                            if [[ "${q_rc}" -eq 1 ]]; then
                                 if ! firewall-cmd --permanent --zone="${z}" --add-service="${svc}" >/dev/null 2>&1; then
                                     log_warn "Failed to restore firewalld service '${svc}' in zone '${z}'"
                                     fw_ok=false
                                 fi
+                            elif [[ "${q_rc}" -ne 0 ]]; then
+                                log_warn "Error querying firewalld service '${svc}' in zone '${z}' (exit ${q_rc})"
+                                fw_ok=false
                             fi
                         done
                     fi
@@ -536,12 +553,16 @@ reset_all() {
                     log_warn "Failed to reload firewalld during reset"
                     fw_ok=false
                 fi
+            else
+                log_warn "firewall-cmd not found; cannot restore firewalld state"
+                fw_ok=false
             fi
             if [[ "${fw_ok}" == true ]]; then
                 rm -f "${FW_BACKUP_FILE}"
                 log_ok "Restored firewalld default zone (${orig_zone}) and services"
             else
                 log_warn "Firewall restoration encountered errors; kept ${FW_BACKUP_FILE} for retry"
+                reset_ok=false
             fi
         fi
     fi
@@ -554,11 +575,23 @@ reset_all() {
             done < "${SYSCTL_BACKUP_FILE}"
             rm -f "${SYSCTL_BACKUP_FILE}"
         fi
-        sysctl --system >/dev/null
+        if ! sysctl --system >/dev/null 2>&1; then
+            log_warn "Failed to reload sysctl settings during reset"
+            reset_ok=false
+        fi
         systemctl reload-or-restart NetworkManager.service 2>/dev/null || true
         systemctl reload-or-restart systemd-resolved.service 2>/dev/null || true
         systemctl is-active --quiet sshd.service && systemctl reload sshd.service || true
-        command -v dconf >/dev/null 2>&1 && dconf update 2>/dev/null || true
+        if command -v dconf >/dev/null 2>&1; then
+            if ! dconf update 2>/dev/null; then
+                log_warn "Failed to run dconf update during reset"
+                reset_ok=false
+            fi
+        fi
+        if [[ "${reset_ok}" != true ]]; then
+            log_warn "Reset completed with errors."
+            return 1
+        fi
         log_ok "System defaults restored."
         if [[ "$(sysctl -n kernel.kexec_load_disabled 2>/dev/null || echo 0)" == "1" ]] || [[ "$(sysctl -n kernel.unprivileged_bpf_disabled 2>/dev/null || echo 0)" == "1" ]]; then
             log_warn "Note: One-way kernel sysctls (kexec_load_disabled / unprivileged_bpf_disabled) remain locked until reboot."
