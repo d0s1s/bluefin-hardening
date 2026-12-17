@@ -48,9 +48,9 @@ class HardeningWindow(Adw.ApplicationWindow):
         toolbar_view = Adw.ToolbarView()
         header = Adw.HeaderBar()
 
-        refresh_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Refresh status")
-        refresh_btn.connect("clicked", lambda *_: self.refresh_status())
-        header.pack_start(refresh_btn)
+        self.refresh_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Refresh status")
+        self.refresh_btn.connect("clicked", lambda *_: self.refresh_status())
+        header.pack_start(self.refresh_btn)
 
         self.reset_btn = Gtk.Button(label="Reset")
         self.reset_btn.add_css_class("destructive-action")
@@ -166,7 +166,7 @@ class HardeningWindow(Adw.ApplicationWindow):
 
     def set_busy(self, state):
         self.busy = state
-        for btn in (self.reset_btn, self.dry_btn, self.apply_btn):
+        for btn in (self.refresh_btn, self.reset_btn, self.dry_btn, self.apply_btn):
             btn.set_sensitive(not state)
 
     def build_host_cmd(self, args, privilege=False):
@@ -205,7 +205,12 @@ class HardeningWindow(Adw.ApplicationWindow):
 
         def worker():
             try:
-                proc = subprocess.run(cmd, input=stdin_data, stdin=subprocess.DEVNULL if stdin_data is None else None, capture_output=True)
+                run_kwargs = {"capture_output": True}
+                if stdin_data is None:
+                    run_kwargs["stdin"] = subprocess.DEVNULL
+                else:
+                    run_kwargs["input"] = stdin_data
+                proc = subprocess.run(cmd, **run_kwargs)
                 out_s = (proc.stdout or b"").decode("utf-8", errors="replace")
                 err_s = (proc.stderr or b"").decode("utf-8", errors="replace")
                 clean = out_s + ("\n" + err_s if err_s else "")
@@ -273,18 +278,6 @@ class HardeningApp(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
-        sm = Adw.StyleManager.get_default()
-        sm.set_color_scheme(Adw.ColorScheme.DEFAULT)
-        if not sm.get_dark():
-            try:
-                cmd = ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"]
-                if IN_FLATPAK:
-                    cmd = ["flatpak-spawn", "--host"] + cmd
-                out = subprocess.check_output(cmd, text=True, timeout=2).strip()
-                if "prefer-dark" in out:
-                    sm.set_color_scheme(Adw.ColorScheme.FORCE_DARK)
-            except Exception:
-                pass
 
     def do_activate(self):
         win = self.props.active_window
