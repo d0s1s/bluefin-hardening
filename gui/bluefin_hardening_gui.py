@@ -88,7 +88,7 @@ class HardeningWindow(Adw.ApplicationWindow):
         )
         self.module_switches = {}
         modules = [
-            ("sysctl", "Kernel &amp; Network Stack (sysctl)", "rp_filter, SYN cookies, kptr_restrict, dmesg_restrict"),
+            ("sysctl", "Kernel & Network Stack (sysctl)", "rp_filter, SYN cookies, kptr_restrict, dmesg_restrict"),
             ("network", "Network Privacy", "Wi-Fi MAC randomization & DNS-over-TLS"),
             ("modprobe", "Kernel Attack Surface (modprobe)", "Blacklist legacy filesystems & uncommon protocols"),
             ("ssh", "SSH Server Hardening", "Key-only authentication & disable root login"),
@@ -205,7 +205,7 @@ class HardeningWindow(Adw.ApplicationWindow):
 
         def worker():
             try:
-                proc = subprocess.run(cmd, input=stdin_data, capture_output=True)
+                proc = subprocess.run(cmd, input=stdin_data, stdin=subprocess.DEVNULL if stdin_data is None else None, capture_output=True)
                 out_s = (proc.stdout or b"").decode("utf-8", errors="replace")
                 err_s = (proc.stderr or b"").decode("utf-8", errors="replace")
                 clean = out_s + ("\n" + err_s if err_s else "")
@@ -214,9 +214,9 @@ class HardeningWindow(Adw.ApplicationWindow):
                 GLib.idle_add(self.set_output, clean.strip())
                 GLib.idle_add(self.set_busy, False)
                 if toast_msg and proc.returncode == 0:
-                    GLib.idle_add(self.toast_overlay.add_toast, Adw.Toast.new(toast_msg))
+                    GLib.idle_add(lambda m=toast_msg: self.toast_overlay.add_toast(Adw.Toast.new(m)))
                 elif proc.returncode != 0:
-                    GLib.idle_add(self.toast_overlay.add_toast, Adw.Toast.new("Command exited with errors"))
+                    GLib.idle_add(lambda: self.toast_overlay.add_toast(Adw.Toast.new("Command exited with errors")))
                 if refresh_after and proc.returncode == 0:
                     GLib.idle_add(self.refresh_status)
             except Exception as exc:

@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.7.0"
+VERSION="0.7.1"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -197,7 +197,10 @@ EOM
     write_dropin "${SYSCTL_FILE}" "${content}"
 
     if [[ "${DRY_RUN}" == false ]]; then
-        sysctl --system >/dev/null
+        if ! sysctl --system >/dev/null 2>&1; then
+            log_warn "Failed to reload sysctl parameters"
+            return 1
+        fi
         log_ok "Reloaded sysctl parameters"
     fi
 }
@@ -473,11 +476,19 @@ apply_firewall() {
         chmod 0644 "${FW_BACKUP_FILE}"
         created_backup=true
     elif grep -q "^TARGET_ZONE=" "${FW_BACKUP_FILE}" 2>/dev/null; then
-        local leg_zone leg_svcs
-        leg_zone=$(grep "^TARGET_ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
-        leg_svcs=$(grep "^SERVICES=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
-        sed -i '/^TARGET_ZONE=/d;/^SERVICES=/d' "${FW_BACKUP_FILE}"
-        printf "ZONE_SVCS_%s=%s\n" "${leg_zone}" "${leg_svcs}" >> "${FW_BACKUP_FILE}"
+        local leg_zone leg_svcs tmp_fw
+        leg_zone=$(grep -m1 "^TARGET_ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
+        leg_svcs=$(grep -m1 "^SERVICES=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
+        tmp_fw=$(mktemp "$(dirname "${FW_BACKUP_FILE}")/.bh-fw-XXXXXX")
+        if grep -vE "^(TARGET_ZONE|SERVICES)=" "${FW_BACKUP_FILE}" > "${tmp_fw}" &&
+           printf "ZONE_SVCS_%s=%s\n" "${leg_zone}" "${leg_svcs}" >> "${tmp_fw}" &&
+           chmod 0644 "${tmp_fw}" && mv -f "${tmp_fw}" "${FW_BACKUP_FILE}"; then
+            :
+        else
+            rm -f "${tmp_fw}"
+            log_warn "Failed to atomically migrate legacy firewall backup"
+            return 1
+        fi
     fi
     if ! grep -q "^ZONE_SVCS_${target_zone}=" "${FW_BACKUP_FILE}" 2>/dev/null; then
         local orig_svcs
@@ -557,11 +568,19 @@ reset_all() {
 
     if [[ -f "${FW_BACKUP_FILE}" ]]; then
         if [[ "${DRY_RUN}" == false ]] && grep -q "^TARGET_ZONE=" "${FW_BACKUP_FILE}" 2>/dev/null; then
-            local leg_zone leg_svcs
-            leg_zone=$(grep "^TARGET_ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
-            leg_svcs=$(grep "^SERVICES=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
-            sed -i '/^TARGET_ZONE=/d;/^SERVICES=/d' "${FW_BACKUP_FILE}"
-            printf "ZONE_SVCS_%s=%s\n" "${leg_zone}" "${leg_svcs}" >> "${FW_BACKUP_FILE}"
+            local leg_zone leg_svcs tmp_fw
+            leg_zone=$(grep -m1 "^TARGET_ZONE=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
+            leg_svcs=$(grep -m1 "^SERVICES=" "${FW_BACKUP_FILE}" | cut -d= -f2-)
+            tmp_fw=$(mktemp "$(dirname "${FW_BACKUP_FILE}")/.bh-fw-XXXXXX")
+            if grep -vE "^(TARGET_ZONE|SERVICES)=" "${FW_BACKUP_FILE}" > "${tmp_fw}" &&
+               printf "ZONE_SVCS_%s=%s\n" "${leg_zone}" "${leg_svcs}" >> "${tmp_fw}" &&
+               chmod 0644 "${tmp_fw}" && mv -f "${tmp_fw}" "${FW_BACKUP_FILE}"; then
+                :
+            else
+                rm -f "${tmp_fw}"
+                log_warn "Failed to atomically migrate legacy firewall backup during reset"
+                reset_ok=false
+            fi
         fi
         local orig_zone="lax"
         if grep -q "^ZONE=" "${FW_BACKUP_FILE}"; then
@@ -742,7 +761,7 @@ show_status() {
 
     echo ""
     echo "=== Local Privilege & Polkit Audit ==="
-    local target_user="${SUDO_USER:-$USER}"
+    local target_user="${SUDO_USER:-${USER:-root}}"
     printf "  User Groups (%s):      %s\n" "${target_user}" "$(id -nG "${target_user}" 2>/dev/null || echo 'N/A')"
     if [[ -d /etc/polkit-1/rules.d ]]; then
         local rules
@@ -756,25 +775,25 @@ show_status() {
         fi
     fi
 
+    echo ""
+    echo "=== Firewall Posture ==="
     if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld.service; then
         if [[ "${EUID}" -ne 0 ]]; then
-            echo ""
-            echo "=== Firewall Posture ==="
-            echo "  (Run with sudo to inspect active firewalld zone and ports)"
+            echo "  firewalld:                active (run as root to inspect zone/ports)"
         else
-        local zone svcs ports
-        zone=$(firewall-cmd --get-default-zone 2>/dev/null || echo "unknown")
-        svcs=$(firewall-cmd --zone="${zone}" --list-services 2>/dev/null || echo "none")
-        ports=$(firewall-cmd --zone="${zone}" --list-ports 2>/dev/null || echo "none")
-        echo ""
-        echo "=== Firewall Posture ==="
-        printf "  Default Zone:             %s\n" "${zone}"
-        printf "  Allowed Services:         %s\n" "${svcs:-none}"
-        printf "  Open Ports:               %s\n" "${ports:-none}"
-        if firewall-cmd --get-active-zones 2>/dev/null | grep -q "^libvirt"; then
-            echo "  Libvirt Zone:             active (virbr0 NAT preserved)"
+            local zone svcs ports
+            zone=$(firewall-cmd --get-default-zone 2>/dev/null || echo "unknown")
+            svcs=$(firewall-cmd --zone="${zone}" --list-services 2>/dev/null || echo "none")
+            ports=$(firewall-cmd --zone="${zone}" --list-ports 2>/dev/null || echo "none")
+            printf "  Default Zone:             %s\n" "${zone}"
+            printf "  Allowed Services:         %s\n" "${svcs:-none}"
+            printf "  Open Ports:               %s\n" "${ports:-none}"
+            if firewall-cmd --get-active-zones 2>/dev/null | grep -q "^libvirt"; then
+                echo "  Libvirt Zone:             active (virbr0 NAT preserved)"
+            fi
         fi
-        fi
+    else
+        echo "  firewalld:                inactive"
     fi
 
     if command -v flatpak >/dev/null 2>&1; then
@@ -868,7 +887,7 @@ case "${ACTION}" in
         show_status
         ;;
     reset)
-        reset_all
+        reset_all || exit 1
         ;;
     apply)
         log_info "Applying bluefin-hardening v${VERSION} (profile: ${PROFILE}, dry-run: ${DRY_RUN})..."
