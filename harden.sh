@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.6.10"
+VERSION="0.6.11"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -165,7 +165,12 @@ EOM
                 if grep -qE "^[[:space:]]*${bk}[[:space:]]*=" <<< "${content}"; then
                     printf "%s=%s\n" "${bk}" "${bv}" >> "${tmp_snap}"
                 else
-                    sysctl -w "${bk}=${bv}" >/dev/null 2>&1 || true
+                    if ! sysctl -w "${bk}=${bv}" >/dev/null 2>&1; then
+                        if [[ "${bk}" != "kernel.kexec_load_disabled" && "${bk}" != "kernel.unprivileged_bpf_disabled" ]]; then
+                            log_warn "Failed to restore strict sysctl '${bk}=${bv}'; retaining in backup"
+                            printf "%s=%s\n" "${bk}" "${bv}" >> "${tmp_snap}"
+                        fi
+                    fi
                 fi
             done < "${SYSCTL_BACKUP_FILE}"
             mv "${tmp_snap}" "${SYSCTL_BACKUP_FILE}"
@@ -421,8 +426,13 @@ apply_firewall() {
     systemctl is-enabled --quiet firewalld.service 2>/dev/null || was_enabled="false"
     systemctl is-active --quiet firewalld.service 2>/dev/null || was_active="false"
 
-    if ! systemctl enable --now firewalld.service >/dev/null 2>&1; then
-        log_warn "Failed to enable or start firewalld.service"
+    if ! systemctl enable firewalld.service >/dev/null 2>&1; then
+        log_warn "Failed to enable firewalld.service"
+        return 1
+    fi
+    if ! systemctl start firewalld.service >/dev/null 2>&1; then
+        log_warn "Failed to start firewalld.service"
+        [[ "${was_enabled}" == "false" ]] && systemctl disable firewalld.service >/dev/null 2>&1 || true
         return 1
     fi
 
