@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.6.9"
+VERSION="0.6.10"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -584,10 +584,10 @@ reset_all() {
                 log_warn "firewall-cmd not found; cannot restore firewalld state"
                 fw_ok=false
             fi
-            if [[ "${fw_ok}" == true ]]; then
-                if ! grep -q "^WAS_ENABLED=" "${FW_BACKUP_FILE}" 2>/dev/null; then
-                    log_info "Legacy firewall backup did not record prior service enablement; keeping firewalld active."
-                fi
+            if ! grep -q "^WAS_ENABLED=" "${FW_BACKUP_FILE}" 2>/dev/null; then
+                log_info "Legacy firewall backup did not record prior service enablement; keeping firewalld active."
+            fi
+            if true; then
                 local was_enabled="true" was_active="true"
                 grep -q "^WAS_ENABLED=false$" "${FW_BACKUP_FILE}" 2>/dev/null && was_enabled="false"
                 grep -q "^WAS_ACTIVE=false$" "${FW_BACKUP_FILE}" 2>/dev/null && was_active="false"
