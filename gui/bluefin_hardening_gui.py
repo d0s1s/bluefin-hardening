@@ -68,6 +68,36 @@ class HardeningWindow(Adw.ApplicationWindow):
         clamp = Adw.Clamp(maximum_size=620, margin_top=16, margin_bottom=24, margin_start=12, margin_end=12)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
 
+        # App Header Banner with Heraldic Shield Icon
+        hero = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=14,
+            halign=Gtk.Align.CENTER,
+            margin_bottom=4,
+        )
+        gui_dir = os.path.dirname(os.path.abspath(__file__))
+        for ext in ("svg", "png"):
+            icon_path = os.path.join(gui_dir, f"{APP_ID}.{ext}")
+            if os.path.isfile(icon_path):
+                pic = Gtk.Picture.new_for_filename(icon_path)
+                pic.set_size_request(56, 56)
+                pic.set_can_shrink(True)
+                hero.append(pic)
+                break
+        hero_text = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=2,
+            valign=Gtk.Align.CENTER,
+        )
+        h_title = Gtk.Label(label="Bluefin Hardening", xalign=0.0)
+        h_title.add_css_class("title-2")
+        h_sub = Gtk.Label(label="Modular, reversible /etc security baseline", xalign=0.0)
+        h_sub.add_css_class("dim-label")
+        hero_text.append(h_title)
+        hero_text.append(h_sub)
+        hero.append(hero_text)
+        box.append(hero)
+
         # Profile Group
         profile_group = Adw.PreferencesGroup(
             title="Hardening Profile",

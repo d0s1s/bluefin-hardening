@@ -2,6 +2,9 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.8.6 - 2026-12-18
+- **In-App Heraldic Shield Header:** Added a compact centered header banner displaying the `56x56` Bluefin Hardening shield emblem and subtitle inside the main GTK4 window.
+
 ## v0.8.5 - 2026-12-18
 - **Updated Heraldic Shield & Dino Emblem Icon:** Redesigned `io.github.d0s1s.BluefinHardening.svg` and `128x128` `.png` with a custom heraldic shield silhouette, minimalist geometric dinosaur emblem, and security lock badge.
 
