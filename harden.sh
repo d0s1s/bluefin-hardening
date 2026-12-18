@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.8.1"
+VERSION="0.8.2"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"

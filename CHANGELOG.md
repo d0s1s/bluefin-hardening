@@ -2,6 +2,9 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.8.2 - 2026-12-18
+- **Support `/app/extra` (`extra-data`) Script Streaming in Flatpak:** Streams `harden.sh` over `stdin` with SHA-256 verification whenever running inside Flatpak from any `/app/` path (supporting both `/app/share/` bundle builds and `/app/extra/` `extra-data` packages such as FlatPark).
+
 ## v0.8.1 - 2026-12-18
 - **Host Desktop Color-Scheme Sync in Flatpak (`do_startup`):** Reads `org.gnome.desktop.interface color-scheme` from the host (`flatpak-spawn --host gsettings`) when running inside the Flatpak sandbox so `prefer-dark` / `prefer-light` is honored reliably even when the XDG Settings portal is unavailable.
 - **Plain `&` Row Titles (`set_use_markup(False)`):** Explicitly disables Pango markup parsing on `Adw.SwitchRow` titles to eliminate `Gtk-WARNING` markup logs on startup.

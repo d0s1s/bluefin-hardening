@@ -173,10 +173,10 @@ class HardeningWindow(Adw.ApplicationWindow):
             btn.set_sensitive(not state)
 
     def build_host_cmd(self, args, privilege=False):
-        if IN_FLATPAK and os.path.isfile(BUNDLED_SCRIPT):
-            with open(BUNDLED_SCRIPT, "rb") as f:
+        if IN_FLATPAK and self.script_path.startswith("/app/") and os.path.isfile(self.script_path):
+            with open(self.script_path, "rb") as f:
                 script_bytes = f.read()
-            digest = sha256_file(BUNDLED_SCRIPT)
+            digest = sha256_file(self.script_path)
             py_runner = (
                 f"import hashlib, os, subprocess, sys, tempfile; "
                 f"data = sys.stdin.buffer.read(); "
