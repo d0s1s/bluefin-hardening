@@ -2,6 +2,9 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.8.5 - 2026-12-18
+- **Updated Heraldic Shield & Dino Emblem Icon:** Redesigned `io.github.d0s1s.BluefinHardening.svg` and `128x128` `.png` with a custom heraldic shield silhouette, minimalist geometric dinosaur emblem, and security lock badge.
+
 ## v0.8.4 - 2026-12-18
 - **Crisp Monospace Console Output (`Gtk.Label`):** Replaced `Gtk.TextView` in the posture/command output pane with a selectable `monospace` `Gtk.Label` so uppercase glyphs render cleanly on GTK 4.22 / Wayland with zero line-texture clipping.
 
