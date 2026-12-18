@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.7.5"
+VERSION="0.7.6"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -788,9 +788,15 @@ show_status() {
     if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld.service; then
         if [[ "${EUID}" -ne 0 ]]; then
             local zone="unknown" svcs="none" ports="none" zone_xml=""
-            if [[ -r /etc/firewalld/firewalld.conf ]]; then
+            if command -v gdbus >/dev/null 2>&1; then
+                zone=$(gdbus call --system -d org.fedoraproject.FirewallD1 -o /org/fedoraproject/FirewallD1 -m org.fedoraproject.FirewallD1.getDefaultZone 2>/dev/null | sed -E "s/^\('([^']+)',\)$/\1/" || true)
+            elif command -v busctl >/dev/null 2>&1; then
+                zone=$(busctl --system call org.fedoraproject.FirewallD1 /org/fedoraproject/FirewallD1 org.fedoraproject.FirewallD1 getDefaultZone 2>/dev/null | awk -F'"' '{print $2}' || true)
+            fi
+            if [[ -z "${zone}" || "${zone}" == "unknown" ]] && [[ -r /etc/firewalld/firewalld.conf ]]; then
                 zone=$(grep -E "^DefaultZone=" /etc/firewalld/firewalld.conf 2>/dev/null | cut -d= -f2- | tr -d '[:space:]' || echo "unknown")
             fi
+            zone="${zone:-unknown}"
             if [[ -r "/etc/firewalld/zones/${zone}.xml" ]]; then
                 zone_xml="/etc/firewalld/zones/${zone}.xml"
             elif [[ -r "/usr/lib/firewalld/zones/${zone}.xml" ]]; then

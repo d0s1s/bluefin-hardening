@@ -2,6 +2,9 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.7.6 - 2026-12-18
+- **D-Bus Unprivileged `firewalld` Zone Query (`--status`):** Queries `org.fedoraproject.FirewallD1.getDefaultZone` over system D-Bus (`gdbus` / `busctl`) when running as an unprivileged user so `Default Zone`, `Allowed Services`, and `Open Ports` render accurately in the Flatpak GUI even when `/etc/firewalld/firewalld.conf` is `0640` root-only.
+
 ## v0.7.5 - 2026-12-18
 - **Unprivileged `firewalld` Posture Inspection (`--status`):** Reads `DefaultZone` from `/etc/firewalld/firewalld.conf` and permanent `<service>` / `<port>` rules from `/etc/firewalld/zones/<zone>.xml` (falling back to `/usr/lib/firewalld/zones/`) when running as a regular user in the Flatpak GUI, displaying full zone, service, port, and `virbr0` status without requiring `pkexec` or `sudo` on startup.
 
