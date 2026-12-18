@@ -140,20 +140,17 @@ class HardeningWindow(Adw.ApplicationWindow):
         )
         out_frame = Gtk.Frame()
         out_scroll = Gtk.ScrolledWindow(min_content_height=240)
-        self.output_view = Gtk.TextView(
-            pixels_above_lines=2,
-            pixels_below_lines=2,
-            editable=False,
-            cursor_visible=False,
-            can_focus=False,
-            monospace=True,
-            top_margin=10,
-            bottom_margin=10,
-            left_margin=10,
-            right_margin=10,
+        self.output_label = Gtk.Label(
+            selectable=True,
+            xalign=0.0,
+            yalign=0.0,
+            margin_top=12,
+            margin_bottom=12,
+            margin_start=12,
+            margin_end=12,
         )
-        self.output_buf = self.output_view.get_buffer()
-        out_scroll.set_child(self.output_view)
+        self.output_label.add_css_class("monospace")
+        out_scroll.set_child(self.output_label)
         out_frame.set_child(out_scroll)
         output_group.add(out_frame)
         box.append(output_group)
@@ -167,7 +164,7 @@ class HardeningWindow(Adw.ApplicationWindow):
         self.refresh_status()
 
     def set_output(self, text):
-        self.output_buf.set_text(text)
+        self.output_label.set_text(text)
 
     def set_busy(self, state):
         self.busy = state

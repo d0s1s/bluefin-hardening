@@ -2,6 +2,9 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.8.4 - 2026-12-18
+- **Crisp Monospace Console Output (`Gtk.Label`):** Replaced `Gtk.TextView` in the posture/command output pane with a selectable `monospace` `Gtk.Label` so uppercase glyphs render cleanly on GTK 4.22 / Wayland with zero line-texture clipping.
+
 ## v0.8.3 - 2026-12-18
 - **Improved Monospace Output Line Spacing (`Gtk.TextView`):** Added `pixels_above_lines=2` and `pixels_below_lines=2` to the command output view so uppercase letters and `===` section headers never clip against adjacent line bounds.
 
