@@ -141,6 +141,8 @@ class HardeningWindow(Adw.ApplicationWindow):
         out_frame = Gtk.Frame()
         out_scroll = Gtk.ScrolledWindow(min_content_height=240)
         self.output_view = Gtk.TextView(
+            pixels_above_lines=2,
+            pixels_below_lines=2,
             editable=False,
             cursor_visible=False,
             can_focus=False,

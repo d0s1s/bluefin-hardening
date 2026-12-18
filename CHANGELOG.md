@@ -2,6 +2,9 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.8.3 - 2026-12-18
+- **Improved Monospace Output Line Spacing (`Gtk.TextView`):** Added `pixels_above_lines=2` and `pixels_below_lines=2` to the command output view so uppercase letters and `===` section headers never clip against adjacent line bounds.
+
 ## v0.8.2 - 2026-12-18
 - **Support `/app/extra` (`extra-data`) Script Streaming in Flatpak:** Streams `harden.sh` over `stdin` with SHA-256 verification whenever running inside Flatpak from any `/app/` path (supporting both `/app/share/` bundle builds and `/app/extra/` `extra-data` packages such as FlatPark).
 
