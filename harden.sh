@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.7.4"
+VERSION="0.7.5"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -787,7 +787,25 @@ show_status() {
     echo "=== Firewall Posture ==="
     if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld.service; then
         if [[ "${EUID}" -ne 0 ]]; then
-            echo "  firewalld:                active (run as root to inspect zone/ports)"
+            local zone="unknown" svcs="none" ports="none" zone_xml=""
+            if [[ -r /etc/firewalld/firewalld.conf ]]; then
+                zone=$(grep -E "^DefaultZone=" /etc/firewalld/firewalld.conf 2>/dev/null | cut -d= -f2- | tr -d '[:space:]' || echo "unknown")
+            fi
+            if [[ -r "/etc/firewalld/zones/${zone}.xml" ]]; then
+                zone_xml="/etc/firewalld/zones/${zone}.xml"
+            elif [[ -r "/usr/lib/firewalld/zones/${zone}.xml" ]]; then
+                zone_xml="/usr/lib/firewalld/zones/${zone}.xml"
+            fi
+            if [[ -n "${zone_xml}" ]]; then
+                svcs=$(grep -oE '<service name="[^"]+"' "${zone_xml}" 2>/dev/null | cut -d'"' -f2 | tr '\n' ' ' | xargs || true)
+                ports=$(grep -oE '<port port="[^"]+" protocol="[^"]+"' "${zone_xml}" 2>/dev/null | sed -E 's/<port port="([^"]+)" protocol="([^"]+)"/\1\/\2/' | tr '\n' ' ' | xargs || true)
+            fi
+            printf "  Default Zone:             %s\n" "${zone:-unknown}"
+            printf "  Allowed Services:         %s\n" "${svcs:-none}"
+            printf "  Open Ports:               %s\n" "${ports:-none}"
+            if [[ -d /sys/class/net/virbr0 ]]; then
+                echo "  Libvirt Zone:             active (virbr0 NAT preserved)"
+            fi
         else
             local zone svcs ports
             zone=$(firewall-cmd --get-default-zone 2>/dev/null || echo "unknown")

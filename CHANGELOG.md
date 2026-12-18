@@ -2,6 +2,9 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.7.5 - 2026-12-18
+- **Unprivileged `firewalld` Posture Inspection (`--status`):** Reads `DefaultZone` from `/etc/firewalld/firewalld.conf` and permanent `<service>` / `<port>` rules from `/etc/firewalld/zones/<zone>.xml` (falling back to `/usr/lib/firewalld/zones/`) when running as a regular user in the Flatpak GUI, displaying full zone, service, port, and `virbr0` status without requiring `pkexec` or `sudo` on startup.
+
 ## v0.7.4 - 2026-12-18
 - **Deterministic Integration Test Suite (`tests/test_integration.sh`):** Added end-to-end mocked integration tests validating `balanced` <-> `strict` idempotency, `sysctl` downgrade restoration, read-only `--reset --dry-run`, retry-safe snapshot retention on `firewalld` errors, unit `enabled`/`active` rollback, and legacy `v0.2.0` backup compatibility.
 - **GitHub Actions CI Integration Execution:** Wired `./tests/test_integration.sh` and `bash -n` checks into `.github/workflows/ci.yml` on every push and pull request.
