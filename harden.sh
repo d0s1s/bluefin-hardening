@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.7.3"
+VERSION="0.7.4"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -807,6 +807,7 @@ show_status() {
     if command -v flatpak >/dev/null 2>&1; then
         echo ""
         echo "=== Flatpak Broad Permission Audit (--filesystem=host / home) ==="
+        local perms
         while IFS= read -r app; do
             [[ -z "${app}" ]] && continue
             perms=$(flatpak info --show-permissions "${app}" 2>/dev/null || true)

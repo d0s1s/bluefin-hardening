@@ -2,6 +2,11 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.7.4 - 2026-12-18
+- **Deterministic Integration Test Suite (`tests/test_integration.sh`):** Added end-to-end mocked integration tests validating `balanced` <-> `strict` idempotency, `sysctl` downgrade restoration, read-only `--reset --dry-run`, retry-safe snapshot retention on `firewalld` errors, unit `enabled`/`active` rollback, and legacy `v0.2.0` backup compatibility.
+- **GitHub Actions CI Integration Execution:** Wired `./tests/test_integration.sh` and `bash -n` checks into `.github/workflows/ci.yml` on every push and pull request.
+- **Local Scope Hygiene (`show_status`):** Declared `local perms` in the Flatpak permission audit loop so zero un-scoped loop variables remain in `harden.sh`.
+
 ## v0.7.3 - 2026-12-17
 - **Plain `&` Row Titles (`set_use_markup(False)`):** Replaced `&amp;` entities with plain `&` on `Adw.SwitchRow` titles and disabled Pango markup parsing (`row.set_use_markup(False)`) so titles render cleanly across all Libadwaita versions.
 - **Top-Level `_rollback_fw_start` & Hardened Legacy Migration:** Moved `_rollback_fw_start()` to top-level scope, guarded `mktemp` failures under `set -u`, and handled empty `grep -vE` output cleanly during legacy firewall backup migration.

@@ -14,7 +14,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y shellcheck
       - name: Bash syntax & ShellCheck
         run: |
-          bash -n harden.sh
+          bash -n harden.sh tests/test_integration.sh
           shellcheck -S warning harden.sh
       - name: Python GUI syntax check
         run: python3 -m py_compile gui/bluefin_hardening_gui.py
@@ -23,3 +23,5 @@ jobs:
           sudo ./harden.sh --profile balanced --dry-run
           sudo ./harden.sh --profile strict --blacklist-mei --lock-usb-on-lock --dry-run
           sudo ./harden.sh --reset --dry-run
+      - name: Full idempotency & rollback integration suite
+        run: ./tests/test_integration.sh
