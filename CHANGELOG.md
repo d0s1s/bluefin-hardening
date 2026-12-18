@@ -2,6 +2,10 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.8.1 - 2026-12-18
+- **Host Desktop Color-Scheme Sync in Flatpak (`do_startup`):** Reads `org.gnome.desktop.interface color-scheme` from the host (`flatpak-spawn --host gsettings`) when running inside the Flatpak sandbox so `prefer-dark` / `prefer-light` is honored reliably even when the XDG Settings portal is unavailable.
+- **Plain `&` Row Titles (`set_use_markup(False)`):** Explicitly disables Pango markup parsing on `Adw.SwitchRow` titles to eliminate `Gtk-WARNING` markup logs on startup.
+
 ## v0.8.0 - 2026-12-18
 - **Kernel Attack Surface Reduction (`sysctl`):** Added `dev.tty.ldisc_autoload = 0` (blocks unprivileged TTY line-discipline autoloading) and `net.mptcp.enabled = 0` (disables Multipath TCP) to the baseline profile (`balanced` and `strict`).
 - **Strict-Mode `userfaultfd` Restriction:** Added `vm.unprivileged_userfaultfd = 0` to `--profile strict` (restricting `userfaultfd` to `CAP_SYS_PTRACE` against kernel heap-spray exploits while keeping `balanced` untouched for Wine/Proton compatibility).

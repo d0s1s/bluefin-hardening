@@ -114,6 +114,8 @@ class HardeningWindow(Adw.ApplicationWindow):
             title="Block New USB Devices When Locked",
             subtitle="GNOME usb-protection on lockscreen against BadUSB",
         )
+        self.mei_row.set_use_markup(False)
+        self.usb_row.set_use_markup(False)
         extra_group.add(self.mei_row)
         extra_group.add(self.usb_row)
         box.append(extra_group)
@@ -133,7 +135,7 @@ class HardeningWindow(Adw.ApplicationWindow):
 
         # Output / Status Console
         output_group = Adw.PreferencesGroup(
-            title="System Posture & Command Output",
+            title="System Posture and Command Output",
             description="Live output from --status, --dry-run, or apply operations.",
         )
         out_frame = Gtk.Frame()
@@ -279,6 +281,22 @@ class HardeningApp(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
+        style_manager = Adw.StyleManager.get_default()
+        scheme = ""
+        try:
+            cmd = ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"]
+            if os.path.exists("/.flatpak-info"):
+                cmd = ["flatpak-spawn", "--host"] + cmd
+            res = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=2)
+            scheme = res.stdout.strip().strip("'")
+        except Exception:
+            pass
+        if scheme == "prefer-dark":
+            style_manager.set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        elif scheme == "prefer-light":
+            style_manager.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
+        else:
+            style_manager.set_color_scheme(Adw.ColorScheme.DEFAULT)
 
     def do_activate(self):
         win = self.props.active_window
