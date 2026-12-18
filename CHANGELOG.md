@@ -2,6 +2,10 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.8.0 - 2026-12-18
+- **Kernel Attack Surface Reduction (`sysctl`):** Added `dev.tty.ldisc_autoload = 0` (blocks unprivileged TTY line-discipline autoloading) and `net.mptcp.enabled = 0` (disables Multipath TCP) to the baseline profile (`balanced` and `strict`).
+- **Strict-Mode `userfaultfd` Restriction:** Added `vm.unprivileged_userfaultfd = 0` to `--profile strict` (restricting `userfaultfd` to `CAP_SYS_PTRACE` against kernel heap-spray exploits while keeping `balanced` untouched for Wine/Proton compatibility).
+
 ## v0.7.6 - 2026-12-18
 - **D-Bus Unprivileged `firewalld` Zone Query (`--status`):** Queries `org.fedoraproject.FirewallD1.getDefaultZone` over system D-Bus (`gdbus` / `busctl`) when running as an unprivileged user so `Default Zone`, `Allowed Services`, and `Open Ports` render accurately in the Flatpak GUI even when `/etc/firewalld/firewalld.conf` is `0640` root-only.
 

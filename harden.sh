@@ -4,7 +4,7 @@ set -euo pipefail
 # bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.7.6"
+VERSION="0.8.0"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -105,6 +105,8 @@ net.core.bpf_jit_harden = 2
 kernel.perf_event_paranoid = 3
 # Re-enable split-lock mitigation (protects against bus-lock DoS on gaming kernels)
 kernel.split_lock_mitigate = 1
+# Restrict userfaultfd to CAP_SYS_PTRACE (mitigates kernel heap-spray exploits; kept default in balanced for Wine/Proton)
+vm.unprivileged_userfaultfd = 0
 EOM
 )
     else
@@ -157,6 +159,11 @@ net.ipv6.conf.default.accept_source_route = 0
 # Ignore broadcast/bogus ICMP messages
 net.ipv4.icmp_echo_ignore_broadcasts = 1
 net.ipv4.icmp_ignore_bogus_error_responses = 1
+
+# Prevent unprivileged automatic loading of legacy TTY line disciplines
+dev.tty.ldisc_autoload = 0
+# Disable Multipath TCP (unused on desktop/gaming, reduces network attack surface)
+net.mptcp.enabled = 0
 ${strict_block}
 EOM
 )
