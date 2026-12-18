@@ -76,8 +76,15 @@ class HardeningWindow(Adw.ApplicationWindow):
             margin_bottom=4,
         )
         gui_dir = os.path.dirname(os.path.abspath(__file__))
-        for ext in ("svg", "png"):
-            icon_path = os.path.join(gui_dir, f"{APP_ID}.{ext}")
+        icon_candidates = [
+            os.path.join(gui_dir, f"{APP_ID}.svg"),
+            os.path.join(gui_dir, f"{APP_ID}.png"),
+            f"/app/share/icons/hicolor/scalable/apps/{APP_ID}.svg",
+            f"/app/share/icons/hicolor/128x128/apps/{APP_ID}.png",
+            f"/app/share/bluefin-hardening/{APP_ID}.svg",
+            f"/app/share/bluefin-hardening/{APP_ID}.png",
+        ]
+        for icon_path in icon_candidates:
             if os.path.isfile(icon_path):
                 pic = Gtk.Picture.new_for_filename(icon_path)
                 pic.set_size_request(56, 56)

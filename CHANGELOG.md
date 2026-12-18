@@ -2,6 +2,9 @@
 
 All notable changes to `bluefin-hardening` are documented in this file.
 
+## v0.8.7 - 2026-12-18
+- **Resolve Header Shield Icon Across All Install Layouts:** Searches `/app/share/icons/hicolor/` and `/app/share/bluefin-hardening/` in addition to the local `gui/` directory so the in-app shield banner renders identically in both standalone `.flatpak` bundle releases and `extra-data` packages.
+
 ## v0.8.6 - 2026-12-18
 - **In-App Heraldic Shield Header:** Added a compact centered header banner displaying the `56x56` Bluefin Hardening shield emblem and subtitle inside the main GTK4 window.
 
