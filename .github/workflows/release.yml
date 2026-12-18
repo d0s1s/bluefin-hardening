@@ -1,0 +1,68 @@
+name: Release Flatpak
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Verify script & integration tests
+        run: |
+          command -v shellcheck >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y shellcheck)
+          bash -n harden.sh tests/test_integration.sh
+          shellcheck -S warning harden.sh
+          python3 -m py_compile gui/bluefin_hardening_gui.py
+          ./tests/test_integration.sh
+
+      - name: Install Flatpak & Flatpak Builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org
+          flatpak install --user -y flathub org.gnome.Platform//51 org.gnome.Sdk//51
+
+      - name: Build Flatpak bundle and SHA-256 checksum
+        run: |
+          flatpak-builder --user --force-clean --repo=repo build-dir gui/io.github.d0s1s.BluefinHardening.yml
+          flatpak build-bundle repo bluefin-hardening.flatpak io.github.d0s1s.BluefinHardening
+          sha256sum bluefin-hardening.flatpak > bluefin-hardening.flatpak.sha256
+          cat bluefin-hardening.flatpak.sha256
+
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          SHA=$(cat bluefin-hardening.flatpak.sha256)
+          {
+            echo "## Release ${TAG}"
+            echo ""
+            awk -v ver="${TAG#v}" '
+              $0 ~ "^## v" ver " " { found=1; next }
+              found && /^## v/ { exit }
+              found { print }
+            ' CHANGELOG.md
+            echo ""
+            echo "### Bundle Checksum (SHA-256)"
+            echo "\`${SHA}\`"
+          } > release_notes.md
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "${{ github.ref_name }} — Hardening Baseline & Native GTK4 Flatpak GUI"
+          body_path: release_notes.md
+          files: |
+            bluefin-hardening.flatpak
+            bluefin-hardening.flatpak.sha256
