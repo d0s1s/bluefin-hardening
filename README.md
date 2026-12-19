@@ -2,7 +2,7 @@
   <img src="gui/io.github.d0s1s.ImmutableShield.png" alt="Immutable Shield Logo" width="128" height="128">
 </p>
 
-# immutable-shield
+# Immutable Shield
 
 Modular, opt-in, and 100% reversible post-installation hardening baseline for **Bluefin Dakota** (and other `bootc` / Fedora Atomic desktops).
 
