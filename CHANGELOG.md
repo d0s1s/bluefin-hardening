@@ -1,15 +1,19 @@
 # Changelog
 
-All notable changes to `bluefin-hardening` are documented in this file.
+All notable changes to `immutable-shield` are documented in this file.
+
+## v0.9.0 - 2026-12-19
+- **Rebranded to Immutable Shield (`io.github.d0s1s.ImmutableShield`):** Renamed the project, Flatpak App ID, desktop metadata, and repository to `Immutable Shield` so it reflects its distro-agnostic `/etc` design without using trademarked distro names.
+- **Immutable Release Tarball Asset:** GitHub Releases now publish an explicit `immutable-shield-<version>.tar.gz` payload archive and `.sha256` checksum alongside the standalone `.flatpak` bundle.
 
 ## v0.8.7 - 2026-12-18
-- **Resolve Header Shield Icon Across All Install Layouts:** Searches `/app/share/icons/hicolor/` and `/app/share/bluefin-hardening/` in addition to the local `gui/` directory so the in-app shield banner renders identically in both standalone `.flatpak` bundle releases and `extra-data` packages.
+- **Resolve Header Shield Icon Across All Install Layouts:** Searches `/app/share/icons/hicolor/` and `/app/share/immutable-shield/` in addition to the local `gui/` directory so the in-app shield banner renders identically in both standalone `.flatpak` bundle releases and `extra-data` packages.
 
 ## v0.8.6 - 2026-12-18
-- **In-App Heraldic Shield Header:** Added a compact centered header banner displaying the `56x56` Bluefin Hardening shield emblem and subtitle inside the main GTK4 window.
+- **In-App Heraldic Shield Header:** Added a compact centered header banner displaying the `56x56` Immutable Shield shield emblem and subtitle inside the main GTK4 window.
 
 ## v0.8.5 - 2026-12-18
-- **Updated Heraldic Shield & Dino Emblem Icon:** Redesigned `io.github.d0s1s.BluefinHardening.svg` and `128x128` `.png` with a custom heraldic shield silhouette, minimalist geometric dinosaur emblem, and security lock badge.
+- **Updated Heraldic Shield & Dino Emblem Icon:** Redesigned `io.github.d0s1s.ImmutableShield.svg` and `128x128` `.png` with a custom heraldic shield silhouette, minimalist geometric dinosaur emblem, and security lock badge.
 
 ## v0.8.4 - 2026-12-18
 - **Crisp Monospace Console Output (`Gtk.Label`):** Replaced `Gtk.TextView` in the posture/command output pane with a selectable `monospace` `Gtk.Label` so uppercase glyphs render cleanly on GTK 4.22 / Wayland with zero line-texture clipping.
@@ -70,31 +74,31 @@ All notable changes to `bluefin-hardening` are documented in this file.
 ## v0.6.11 - 2026-12-17
 - **Retry-Safe `firewalld` Stop/Disable in `--reset`:** Only stops or disables `firewalld.service` (`WAS_ACTIVE=false` / `WAS_ENABLED=false`) after all zone and service restorations succeed (`fw_ok=true`), keeping the daemon running if a retry is needed.
 - **Atomic `enable` + `start` Handling (`apply_firewall`):** Splits `systemctl enable` and `systemctl start` so a start failure automatically reverts `systemctl enable` when `firewalld` was previously disabled.
-- **Failed `sysctl` Key Retention on `strict` -> `balanced` Downgrade:** Retains reversible `strict`-exclusive keys in `/etc/bluefin-hardening-sysctl.state` with a warning if `sysctl -w` fails during profile downgrade so a subsequent `--reset` can retry restoring them.
+- **Failed `sysctl` Key Retention on `strict` -> `balanced` Downgrade:** Retains reversible `strict`-exclusive keys in `/etc/immutable-shield-sysctl.state` with a warning if `sysctl -w` fails during profile downgrade so a subsequent `--reset` can retry restoring them.
 
 ## v0.6.10 - 2026-12-17
-- **Decoupled `firewalld` Unit State Restoration (`--reset`):** Ensures `firewalld.service` enablement and active state (`WAS_ENABLED` / `WAS_ACTIVE`) are always restored during `--reset` even if an individual zone or service rule fails to restore, while still preserving `/etc/bluefin-hardening-fw.state` on any error.
-- **AppStream MetaInfo Release Synchronization:** Added `0.6.10` release metadata to `gui/io.github.d0s1s.BluefinHardening.metainfo.xml`.
+- **Decoupled `firewalld` Unit State Restoration (`--reset`):** Ensures `firewalld.service` enablement and active state (`WAS_ENABLED` / `WAS_ACTIVE`) are always restored during `--reset` even if an individual zone or service rule fails to restore, while still preserving `/etc/immutable-shield-fw.state` on any error.
+- **AppStream MetaInfo Release Synchronization:** Added `0.6.10` release metadata to `gui/io.github.d0s1s.ImmutableShield.metainfo.xml`.
 
 ## v0.6.9 - 2026-12-17
 - **Symmetric `firewalld` Service Enable/Start Restoration (`--reset`):** Explicitly runs `systemctl enable` and `systemctl start` when `WAS_ENABLED=true` or `WAS_ACTIVE=true` (in addition to `disable`/`stop` when `false`), verifying exit codes so manually stopped services are also restored cleanly.
 - **Verified Rollback on Service Query Failure (`apply_firewall`):** Reverts `firewalld.service` enablement/activation even when reapplying over an existing backup file, checking `systemctl` return codes and preserving newly created backup snapshots if rollback fails.
 
 ## v0.6.8 - 2026-12-17
-- **Legacy Single-Line + Multi-Zone Firewall Backup Compatibility:** Uses `head -n1` and `grep -m1 "^ZONE="` when reading `/etc/bluefin-hardening-fw.state` during `--reset`, preventing `ZONE_SVCS_*` lines from concatenating onto legacy `v0.2.0` zone backups.
+- **Legacy Single-Line + Multi-Zone Firewall Backup Compatibility:** Uses `head -n1` and `grep -m1 "^ZONE="` when reading `/etc/immutable-shield-fw.state` during `--reset`, preventing `ZONE_SVCS_*` lines from concatenating onto legacy `v0.2.0` zone backups.
 - **Atomic `firewalld` Service Rollback on Query Failure:** Reverts `firewalld.service` enablement/activation immediately if initial zone or service queries fail prior to writing the backup state file.
 
 ## v0.6.7 - 2026-12-17
 - **Initial `firewalld` Service State Restoration (`--reset`):** Records whether `firewalld.service` was originally enabled or active prior to hardening and stops/disables it during `--reset` if it was originally inactive or disabled.
-- **Partial `sysctl` Rollback Retention:** Retains failed reversible `sysctl` keys in `/etc/bluefin-hardening-sysctl.state` and exits non-zero if `sysctl -w` fails during `--reset`, while cleanly ignoring one-way kernel parameters that require a reboot.
+- **Partial `sysctl` Rollback Retention:** Retains failed reversible `sysctl` keys in `/etc/immutable-shield-sysctl.state` and exits non-zero if `sysctl -w` fails during `--reset`, while cleanly ignoring one-way kernel parameters that require a reboot.
 
 ## v0.6.6 - 2026-12-17
-- **Strict Initial `firewalld` Query Validation:** Fails fast without writing `/etc/bluefin-hardening-fw.state` if `firewall-cmd --get-default-zone` or `--list-services` fails, preventing false fallback values (`lax` / empty services).
+- **Strict Initial `firewalld` Query Validation:** Fails fast without writing `/etc/immutable-shield-fw.state` if `firewall-cmd --get-default-zone` or `--list-services` fails, preventing false fallback values (`lax` / empty services).
 - **Accurate `firewall-cmd --query-service` Exit Handling:** Distinguishes `rc=1` (service absent) from `rc>1` (daemon/CLI error) during both apply and `--reset`.
-- **Non-Zero Exit Propagation & Snapshot Preservation on Reset Failure:** Preserves `/etc/bluefin-hardening-fw.state` if `firewall-cmd` is missing during `--reset` and returns exit code `1` if any `firewalld`, `sysctl`, or `dconf` reset step fails.
+- **Non-Zero Exit Propagation & Snapshot Preservation on Reset Failure:** Preserves `/etc/immutable-shield-fw.state` if `firewall-cmd` is missing during `--reset` and returns exit code `1` if any `firewalld`, `sysctl`, or `dconf` reset step fails.
 
 ## v0.6.5 - 2026-12-17
-- **Strict `firewalld` Service Removal & Reset Error Checking:** Verifies exit codes when removing active services during `apply_firewall()` and when restoring services, default zone, and reloading `firewalld` during `--reset`—reporting real failures and preserving `/etc/bluefin-hardening-fw.state` for retry if any step fails.
+- **Strict `firewalld` Service Removal & Reset Error Checking:** Verifies exit codes when removing active services during `apply_firewall()` and when restoring services, default zone, and reloading `firewalld` during `--reset`—reporting real failures and preserving `/etc/immutable-shield-fw.state` for retry if any step fails.
 
 ## v0.6.4 - 2026-12-17
 - **Strictly Read-Only `--reset --dry-run`:** Ensures legacy `v0.6.0` firewall state migration in `reset_all()` only executes when `DRY_RUN=false`, guaranteeing zero filesystem mutations during dry-run previews.
@@ -105,7 +109,7 @@ All notable changes to `bluefin-hardening` are documented in this file.
 
 ## v0.6.2 - 2026-12-17
 - **Per-Key `sysctl` State Capture:** Snapshots pre-hardening `sysctl` values individually per parameter key rather than once per file, capturing `strict`-only parameters when upgrading from `balanced` to `strict`.
-- **Automatic `v0.6.0` Firewall State Migration:** Migrates legacy `TARGET_ZONE` / `SERVICES` entries in `/etc/bluefin-hardening-fw.state` to the multi-zone `ZONE_SVCS_*` format when switching profiles after an upgrade.
+- **Automatic `v0.6.0` Firewall State Migration:** Migrates legacy `TARGET_ZONE` / `SERVICES` entries in `/etc/immutable-shield-fw.state` to the multi-zone `ZONE_SVCS_*` format when switching profiles after an upgrade.
 
 ## v0.6.1 - 2026-12-17
 - **Multi-Zone `firewalld` Rollback:** Snapshots original permanent services across all modified zones (`public` and `drop`) so `--reset` restores every zone cleanly after profile switches.
@@ -115,14 +119,14 @@ All notable changes to `bluefin-hardening` are documented in this file.
 
 ## v0.6.0 - 2026-12-17
 - **Hardened Flatpak + `pkexec` Execution:** Passes the bundled `harden.sh` via `stdin` with embedded SHA-256 digest verification and runs it through a restricted temporary file descriptor on the host, eliminating user-writable `~/.cache` staging prior to privilege elevation.
-- **Complete `firewalld` & `dconf` Rollback (`--reset`):** Saves and restores original permanent firewall services alongside the default zone, checks real `firewall-cmd` exit codes instead of masking errors, and removes `/etc/dconf/profile/user` when managed by `bluefin-hardening`.
-- **OpenSSH Directive Precedence:** Installs SSH rules at `/etc/ssh/sshd_config.d/00-bluefin-hardening.conf` (migrating away from `99-`) so restrictions take precedence over later drop-ins.
+- **Complete `firewalld` & `dconf` Rollback (`--reset`):** Saves and restores original permanent firewall services alongside the default zone, checks real `firewall-cmd` exit codes instead of masking errors, and removes `/etc/dconf/profile/user` when managed by `immutable-shield`.
+- **OpenSSH Directive Precedence:** Installs SSH rules at `/etc/ssh/sshd_config.d/00-immutable-shield.conf` (migrating away from `99-`) so restrictions take precedence over later drop-ins.
 - **One-Way Kernel `sysctl` Notice:** Explicitly warns on `--reset` when one-way kernel parameters (`kexec_load_disabled`, `unprivileged_bpf_disabled`) remain locked until reboot.
-- **UI Concurrency Lock & AppStream Metadata:** Disables action buttons during active operations to prevent race conditions, adds desktop portal / `gsettings` dark theme support, and ships AppStream MetaInfo (`io.github.d0s1s.BluefinHardening.metainfo.xml`).
+- **UI Concurrency Lock & AppStream Metadata:** Disables action buttons during active operations to prevent race conditions, adds desktop portal / `gsettings` dark theme support, and ships AppStream MetaInfo (`io.github.d0s1s.ImmutableShield.metainfo.xml`).
 
 ## v0.5.0 - 2026-12-16
-- **Native GTK4 / Libadwaita GUI (`gui/`):** Point-and-click graphical interface for `bluefin-hardening` with automatic dark/light theme support, profile switching (`balanced` / `strict`), per-module toggles, `--dry-run` preview, and one-click apply/reset via native `pkexec` authentication.
-- **Pre-built Flatpak Bundle (`bluefin-hardening.flatpak`):** Single-file Flatpak bundle for one-click installation via Bazaar / GNOME Software (`flatpak install --user -y ./bluefin-hardening.flatpak`).
+- **Native GTK4 / Libadwaita GUI (`gui/`):** Point-and-click graphical interface for `immutable-shield` with automatic dark/light theme support, profile switching (`balanced` / `strict`), per-module toggles, `--dry-run` preview, and one-click apply/reset via native `pkexec` authentication.
+- **Pre-built Flatpak Bundle (`immutable-shield.flatpak`):** Single-file Flatpak bundle for one-click installation via Bazaar / GNOME Software (`flatpak install --user -y ./immutable-shield.flatpak`).
 - **Complete MAC Posture Audit (`--status`):** Accurately detects both **SELinux** (`/sys/fs/selinux` mountpoint state: Enforcing / Permissive / not active) and **AppArmor** alongside Secure Boot, Kernel Lockdown, `split_lock_mitigate`, `firewalld`, local privilege/Polkit rules, and Flatpak permissions.
 
 ## v0.4.0 - 2026-12-16

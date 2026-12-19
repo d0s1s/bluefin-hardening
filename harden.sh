@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# bluefin-hardening: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
+# immutable-shield: Modular, reversible /etc-based hardening for immutable Linux desktops (bootc / OSTree)
 # License: MIT
 
-VERSION="0.8.7"
+VERSION="0.9.0"
 PROFILE="balanced"
 DRY_RUN=false
 ACTION="apply"
@@ -12,21 +12,21 @@ SKIP_MODULES=""
 BLACKLIST_MEI=false
 LOCK_USB=false
 
-SYSCTL_FILE="/etc/sysctl.d/99-bluefin-hardening.conf"
+SYSCTL_FILE="/etc/sysctl.d/99-immutable-shield.conf"
 NM_FILE="/etc/NetworkManager/conf.d/99-bluefin-privacy.conf"
 RESOLVED_FILE="/etc/systemd/resolved.conf.d/99-bluefin-privacy.conf"
-MODPROBE_FILE="/etc/modprobe.d/99-bluefin-hardening.conf"
-SSHD_FILE="/etc/ssh/sshd_config.d/00-bluefin-hardening.conf"
-LEGACY_SSHD_FILE="/etc/ssh/sshd_config.d/99-bluefin-hardening.conf"
-COREDUMP_FILE="/etc/systemd/coredump.conf.d/99-bluefin-hardening.conf"
+MODPROBE_FILE="/etc/modprobe.d/99-immutable-shield.conf"
+SSHD_FILE="/etc/ssh/sshd_config.d/00-immutable-shield.conf"
+LEGACY_SSHD_FILE="/etc/ssh/sshd_config.d/99-immutable-shield.conf"
+COREDUMP_FILE="/etc/systemd/coredump.conf.d/99-immutable-shield.conf"
 DCONF_PROFILE="/etc/dconf/profile/user"
 DCONF_DB_FILE="/etc/dconf/db/local.d/99-bluefin-privacy"
-FW_BACKUP_FILE="/etc/bluefin-hardening-fw.state"
-SYSCTL_BACKUP_FILE="/etc/bluefin-hardening-sysctl.state"
+FW_BACKUP_FILE="/etc/immutable-shield-fw.state"
+SYSCTL_BACKUP_FILE="/etc/immutable-shield-sysctl.state"
 
 usage() {
     cat <<EOM
-bluefin-hardening v${VERSION} — Reversible /etc hardening for immutable Linux desktops (tested on Bluefin Dakota)
+immutable-shield v${VERSION} — Reversible /etc hardening for immutable Linux desktops (tested on Bluefin Dakota)
 
 Usage:
   sudo ./harden.sh [OPTIONS]
@@ -120,7 +120,7 @@ EOM
 
     local content
     content=$(cat <<EOM
-# Managed by bluefin-hardening v${VERSION} (profile: ${PROFILE})
+# Managed by immutable-shield v${VERSION} (profile: ${PROFILE})
 # Safe to inspect or remove via: sudo ./harden.sh --reset
 
 # --- Kernel Information Leak Protection ---
@@ -220,7 +220,7 @@ apply_network() {
 
     local nm_content
     nm_content=$(cat <<'EOM'
-# Managed by bluefin-hardening
+# Managed by immutable-shield
 # Randomize MAC address during Wi-Fi scanning and per-connection
 [device]
 wifi.scan-rand-mac-address=yes
@@ -233,7 +233,7 @@ EOM
 
     local resolved_content
     resolved_content=$(cat <<'EOM'
-# Managed by bluefin-hardening
+# Managed by immutable-shield
 # Enable opportunistic DNS-over-TLS and DNSSEC validation without breaking captive portals
 [Resolve]
 DNSOverTLS=opportunistic
@@ -272,7 +272,7 @@ EOM
 
     local content
     content=$(cat <<EOM
-# Managed by bluefin-hardening
+# Managed by immutable-shield
 # Disable uncommon/legacy filesystems to reduce kernel attack surface
 install cramfs /bin/false
 blacklist cramfs
@@ -316,7 +316,7 @@ apply_ssh() {
 
     local content
     content=$(cat <<'EOM'
-# Managed by bluefin-hardening
+# Managed by immutable-shield
 # Enforce key-based authentication and disable root login
 PermitRootLogin no
 PasswordAuthentication no
@@ -346,7 +346,7 @@ apply_coredump() {
 
     local content
     content=$(cat <<'EOM'
-# Managed by bluefin-hardening
+# Managed by immutable-shield
 # Prevent sensitive process memory from being written to disk on crash
 [Coredump]
 Storage=none
@@ -371,7 +371,7 @@ apply_gnome() {
     if [[ ! -f "${DCONF_PROFILE}" ]]; then
         local profile_content
         profile_content=$(cat <<'EOM'
-# Managed by bluefin-hardening
+# Managed by immutable-shield
 user-db:user
 system-db:local
 EOM
@@ -381,7 +381,7 @@ EOM
         if [[ "${DRY_RUN}" == true ]]; then
             log_dry "Would append system-db:local to existing ${DCONF_PROFILE}"
         else
-            printf "\n# Added by bluefin-hardening\nsystem-db:local\n" >> "${DCONF_PROFILE}"
+            printf "\n# Added by immutable-shield\nsystem-db:local\n" >> "${DCONF_PROFILE}"
             log_ok "Appended system-db:local to ${DCONF_PROFILE}"
         fi
     fi
@@ -395,7 +395,7 @@ usb-protection-level='lockscreen'"
 
     local db_content
     db_content=$(cat <<EOM
-# Managed by bluefin-hardening
+# Managed by immutable-shield
 # Disable automatic problem reporting, connectivity checks, and location services
 [org/gnome/desktop/privacy]
 report-technical-problems=false
@@ -544,7 +544,7 @@ apply_firewall() {
 
 reset_all() {
     local reset_ok=true
-    log_info "Removing bluefin-hardening drop-in files..."
+    log_info "Removing immutable-shield drop-in files..."
     local files=("${SYSCTL_FILE}" "${NM_FILE}" "${RESOLVED_FILE}" "${MODPROBE_FILE}" "${SSHD_FILE}" "${LEGACY_SSHD_FILE}" "${COREDUMP_FILE}" "${DCONF_DB_FILE}")
 
     for f in "${files[@]}"; do
@@ -559,18 +559,18 @@ reset_all() {
     done
 
     if [[ -f "${DCONF_PROFILE}" ]]; then
-        if grep -q "^# Managed by bluefin-hardening" "${DCONF_PROFILE}" 2>/dev/null; then
+        if grep -q "^# Managed by immutable-shield" "${DCONF_PROFILE}" 2>/dev/null; then
             if [[ "${DRY_RUN}" == true ]]; then
                 log_dry "Would remove managed ${DCONF_PROFILE}"
             else
                 rm -f "${DCONF_PROFILE}"
                 log_ok "Removed ${DCONF_PROFILE}"
             fi
-        elif grep -q "^# Added by bluefin-hardening" "${DCONF_PROFILE}" 2>/dev/null; then
+        elif grep -q "^# Added by immutable-shield" "${DCONF_PROFILE}" 2>/dev/null; then
             if [[ "${DRY_RUN}" == true ]]; then
                 log_dry "Would remove added system-db:local line from ${DCONF_PROFILE}"
             else
-                sed -i '/^# Added by bluefin-hardening$/,+1d' "${DCONF_PROFILE}"
+                sed -i '/^# Added by immutable-shield$/,+1d' "${DCONF_PROFILE}"
                 log_ok "Removed added system-db:local from ${DCONF_PROFILE}"
             fi
         fi
@@ -722,7 +722,7 @@ reset_all() {
 }
 
 show_status() {
-    echo "=== bluefin-hardening v${VERSION} status ==="
+    echo "=== immutable-shield v${VERSION} status ==="
     for f in "${SYSCTL_FILE}" "${NM_FILE}" "${RESOLVED_FILE}" "${MODPROBE_FILE}" "${SSHD_FILE}" "${COREDUMP_FILE}" "${DCONF_DB_FILE}"; do
         if [[ -f "${f}" ]]; then
             printf "  [ACTIVE]   %s\n" "${f}"
@@ -930,7 +930,7 @@ case "${ACTION}" in
         reset_all || exit 1
         ;;
     apply)
-        log_info "Applying bluefin-hardening v${VERSION} (profile: ${PROFILE}, dry-run: ${DRY_RUN})..."
+        log_info "Applying immutable-shield v${VERSION} (profile: ${PROFILE}, dry-run: ${DRY_RUN})..."
         try_module apply_sysctl
         try_module apply_network
         try_module apply_modprobe

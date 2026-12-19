@@ -94,7 +94,7 @@ elif [[ "${1:-}" == "-w" ]]; then
     printf "%s=%s\n" "${k}" "${v}" >> "${state}/sysctl_vals.tmp"
     mv "${state}/sysctl_vals.tmp" "${state}/sysctl_vals"
 elif [[ "${1:-}" == "--system" ]]; then
-    conf="${MOCK_ETC_DIR}/sysctl.d/99-bluefin-hardening.conf"
+    conf="${MOCK_ETC_DIR}/sysctl.d/99-immutable-shield.conf"
     if [[ -f "${conf}" ]]; then
         while IFS='=' read -r k v; do
             k=$(echo "${k}" | xargs)
@@ -134,9 +134,9 @@ echo "[1/5] Testing balanced -> balanced -> strict -> balanced idempotency..."
 [[ "$(grep '^kernel.perf_event_paranoid=' "${STATE_DIR}/sysctl_vals" | cut -d= -f2)" == "2" ]]
 
 echo "[2/5] Testing read-only --reset --dry-run..."
-cp "${ETC_DIR}/bluefin-hardening-fw.state" "${WORK_DIR}/fw.before"
+cp "${ETC_DIR}/immutable-shield-fw.state" "${WORK_DIR}/fw.before"
 "${TEST_SCRIPT}" --reset --dry-run
-diff -u "${WORK_DIR}/fw.before" "${ETC_DIR}/bluefin-hardening-fw.state"
+diff -u "${WORK_DIR}/fw.before" "${ETC_DIR}/immutable-shield-fw.state"
 [[ "$(cat "${STATE_DIR}/fw_default_zone")" == "public" ]]
 
 echo "[3/5] Testing retry-safe failure retention on firewalld reload failure..."
@@ -145,14 +145,14 @@ if "${TEST_SCRIPT}" --reset; then
     echo "Expected --reset to fail when firewalld reload fails" >&2
     exit 1
 fi
-[[ -f "${ETC_DIR}/bluefin-hardening-fw.state" ]]
+[[ -f "${ETC_DIR}/immutable-shield-fw.state" ]]
 [[ "$(cat "${STATE_DIR}/fw_active")" == "true" ]]
 
 echo "[4/5] Testing full clean rollback on retry..."
 printf "0\n" > "${STATE_DIR}/fw_fail_reload"
 "${TEST_SCRIPT}" --reset
-[[ ! -f "${ETC_DIR}/bluefin-hardening-fw.state" ]]
-[[ ! -f "${ETC_DIR}/sysctl.d/99-bluefin-hardening.conf" ]]
+[[ ! -f "${ETC_DIR}/immutable-shield-fw.state" ]]
+[[ ! -f "${ETC_DIR}/sysctl.d/99-immutable-shield.conf" ]]
 [[ "$(cat "${STATE_DIR}/fw_default_zone")" == "lax" ]]
 [[ "$(tr " " "\n" < "${STATE_DIR}/fw_svcs_public" | sort | xargs)" == "cockpit dhcpv6-client ssh" ]]
 [[ "$(cat "${STATE_DIR}/fw_svcs_drop")" == "mdns" ]]
@@ -160,9 +160,9 @@ printf "0\n" > "${STATE_DIR}/fw_fail_reload"
 [[ "$(cat "${STATE_DIR}/fw_active")" == "false" ]]
 
 echo "[5/5] Testing legacy v0.2.0 single-line backup compatibility..."
-printf "lax\nZONE_SVCS_public=ssh\n" > "${ETC_DIR}/bluefin-hardening-fw.state"
+printf "lax\nZONE_SVCS_public=ssh\n" > "${ETC_DIR}/immutable-shield-fw.state"
 "${TEST_SCRIPT}" --reset
 [[ "$(cat "${STATE_DIR}/fw_default_zone")" == "lax" ]]
-[[ ! -f "${ETC_DIR}/bluefin-hardening-fw.state" ]]
+[[ ! -f "${ETC_DIR}/immutable-shield-fw.state" ]]
 
 echo "ALL INTEGRATION TESTS PASSED"

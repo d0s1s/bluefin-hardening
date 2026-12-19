@@ -17,7 +17,7 @@ jobs:
           bash -n harden.sh tests/test_integration.sh
           shellcheck -S warning harden.sh
       - name: Python GUI syntax check
-        run: python3 -m py_compile gui/bluefin_hardening_gui.py
+        run: python3 -m py_compile gui/immutable_shield_gui.py
       - name: Dry-run smoke tests (balanced, strict, reset)
         run: |
           sudo ./harden.sh --profile balanced --dry-run

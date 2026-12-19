@@ -9,12 +9,12 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk
 
-APP_ID = "io.github.d0s1s.BluefinHardening"
+APP_ID = "io.github.d0s1s.ImmutableShield"
 IN_FLATPAK = os.path.exists("/.flatpak-info")
 
 
-BUNDLED_SCRIPT = "/app/share/bluefin-hardening/harden.sh"
-HOST_PRIV_SCRIPT = "/usr/local/libexec/bluefin-hardening/harden.sh"
+BUNDLED_SCRIPT = "/app/share/immutable-shield/harden.sh"
+HOST_PRIV_SCRIPT = "/usr/local/libexec/immutable-shield/harden.sh"
 
 def sha256_file(path):
     h = hashlib.sha256()
@@ -40,7 +40,7 @@ def find_harden_script():
 class HardeningWindow(Adw.ApplicationWindow):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.set_title("Bluefin Hardening")
+        self.set_title("Immutable Shield")
         self.set_default_size(700, 900)
         self.script_path = find_harden_script()
         self.busy = False
@@ -81,8 +81,8 @@ class HardeningWindow(Adw.ApplicationWindow):
             os.path.join(gui_dir, f"{APP_ID}.png"),
             f"/app/share/icons/hicolor/scalable/apps/{APP_ID}.svg",
             f"/app/share/icons/hicolor/128x128/apps/{APP_ID}.png",
-            f"/app/share/bluefin-hardening/{APP_ID}.svg",
-            f"/app/share/bluefin-hardening/{APP_ID}.png",
+            f"/app/share/immutable-shield/{APP_ID}.svg",
+            f"/app/share/immutable-shield/{APP_ID}.png",
         ]
         for icon_path in icon_candidates:
             if os.path.isfile(icon_path):
@@ -96,7 +96,7 @@ class HardeningWindow(Adw.ApplicationWindow):
             spacing=2,
             valign=Gtk.Align.CENTER,
         )
-        h_title = Gtk.Label(label="Bluefin Hardening", xalign=0.0)
+        h_title = Gtk.Label(label="Immutable Shield", xalign=0.0)
         h_title.add_css_class("title-2")
         h_sub = Gtk.Label(label="Modular, reversible /etc security baseline", xalign=0.0)
         h_sub.add_css_class("dim-label")

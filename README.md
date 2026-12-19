@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="gui/io.github.d0s1s.BluefinHardening.png" alt="Bluefin Hardening Logo" width="128" height="128">
+  <img src="gui/io.github.d0s1s.ImmutableShield.png" alt="Immutable Shield Logo" width="128" height="128">
 </p>
 
-# bluefin-hardening
+# immutable-shield
 
 Modular, opt-in, and 100% reversible post-installation hardening baseline for **Bluefin Dakota** (and other `bootc` / Fedora Atomic desktops).
 
@@ -38,7 +38,7 @@ Inspired by **secureblue**, **nix-mineral**, and **SpiritualMachines/os-hardenin
 
 ```bash
 git clone https://github.com
-cd bluefin-hardening
+cd immutable-shield
 chmod +x harden.sh
 
 # 1. Preview changes without modifying anything
@@ -80,21 +80,21 @@ Review `harden.sh` before running it on your machine. While designed to preserve
 A native GTK4 / Libadwaita GUI is included for point-and-click configuration, live `--dry-run` previews, and one-click rollback via `pkexec`.
 
 ### Option 1: Install Pre-built Flatpak (Recommended — No build tools required)
-Download `bluefin-hardening.flatpak` from the [Releases](../../releases/latest) section on the right sidebar and double-click it to install via Bazaar / GNOME Software, or run:
+Download `immutable-shield.flatpak` from the [Releases](../../releases/latest) section on the right sidebar and double-click it to install via Bazaar / GNOME Software, or run:
 ```bash
-flatpak install --user -y ./bluefin-hardening.flatpak
+flatpak install --user -y ./immutable-shield.flatpak
 ```
 
 ### Option 2: Run Directly from Source (No Flatpak needed)
 ```bash
-python3 gui/bluefin_hardening_gui.py
+python3 gui/immutable_shield_gui.py
 ```
 
 ### Option 3: Build the Flatpak Bundle from Source (Developers only)
 ```bash
 # Requires flatpak-builder and the GNOME 51 SDK
 flatpak install --system -y flathub org.gnome.Sdk//51
-flatpak-builder --user --force-clean --repo=repo build-dir gui/io.github.d0s1s.BluefinHardening.yml
-flatpak build-bundle repo bluefin-hardening.flatpak io.github.d0s1s.BluefinHardening
-flatpak install --user -y ./bluefin-hardening.flatpak
+flatpak-builder --user --force-clean --repo=repo build-dir gui/io.github.d0s1s.ImmutableShield.yml
+flatpak build-bundle repo immutable-shield.flatpak io.github.d0s1s.ImmutableShield
+flatpak install --user -y ./immutable-shield.flatpak
 ```

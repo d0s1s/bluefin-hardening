@@ -21,7 +21,7 @@ jobs:
           command -v shellcheck >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y shellcheck)
           bash -n harden.sh tests/test_integration.sh
           shellcheck -S warning harden.sh
-          python3 -m py_compile gui/bluefin_hardening_gui.py
+          python3 -m py_compile gui/immutable_shield_gui.py
           ./tests/test_integration.sh
 
       - name: Install Flatpak & Flatpak Builder
@@ -33,17 +33,21 @@ jobs:
 
       - name: Build Flatpak bundle and SHA-256 checksum
         run: |
-          flatpak-builder --user --force-clean --repo=repo build-dir gui/io.github.d0s1s.BluefinHardening.yml
-          flatpak build-bundle repo bluefin-hardening.flatpak io.github.d0s1s.BluefinHardening
-          sha256sum bluefin-hardening.flatpak > bluefin-hardening.flatpak.sha256
-          cat bluefin-hardening.flatpak.sha256
+          flatpak-builder --user --force-clean --repo=repo build-dir gui/io.github.d0s1s.ImmutableShield.yml
+          flatpak build-bundle repo immutable-shield.flatpak io.github.d0s1s.ImmutableShield
+          VER="${GITHUB_REF_NAME#v}"
+          [ -n "$VER" ] || VER="0.9.0"
+          git archive --format=tar.gz --prefix="immutable-shield-${VER}/" HEAD > "immutable-shield-${VER}.tar.gz"
+          sha256sum "immutable-shield-${VER}.tar.gz" > "immutable-shield-${VER}.tar.gz.sha256"
+          sha256sum immutable-shield.flatpak > immutable-shield.flatpak.sha256
+          cat "immutable-shield-${VER}.tar.gz.sha256" immutable-shield.flatpak.sha256
 
       - name: Extract release notes from CHANGELOG.md
         id: notes
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           TAG="${GITHUB_REF_NAME}"
-          SHA=$(cat bluefin-hardening.flatpak.sha256)
+          SHA=$(cat immutable-shield.flatpak.sha256)
           {
             echo "## Release ${TAG}"
             echo ""
@@ -66,7 +70,7 @@ jobs:
           TITLE="${TAG} — Hardening Baseline & Native GTK4 Flatpak GUI"
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release edit "${TAG}" --title "${TITLE}" --notes-file release_notes.md
-            gh release upload "${TAG}" bluefin-hardening.flatpak bluefin-hardening.flatpak.sha256 --clobber
+            gh release upload "${TAG}" immutable-shield.flatpak immutable-shield.flatpak.sha256 immutable-shield-*.tar.gz immutable-shield-*.tar.gz.sha256 --clobber
           else
-            gh release create "${TAG}" bluefin-hardening.flatpak bluefin-hardening.flatpak.sha256               --title "${TITLE}"               --notes-file release_notes.md
+            gh release create "${TAG}" immutable-shield.flatpak immutable-shield.flatpak.sha256 immutable-shield-*.tar.gz immutable-shield-*.tar.gz.sha256               --title "${TITLE}"               --notes-file release_notes.md
           fi
